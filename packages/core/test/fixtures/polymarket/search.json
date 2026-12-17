@@ -1,0 +1,82 @@
+{
+  "pagination": { "hasMore": false, "page": 1 },
+  "events": [
+    {
+      "id": "1",
+      "slug": "nba-2027-champion",
+      "title": "NBA: 2027 Champion",
+      "active": true,
+      "closed": false,
+      "markets": [
+        {
+          "id": "11",
+          "conditionId": "0x1111111111111111111111111111111111111111111111111111111111111111",
+          "slug": "will-atlanta-hawks-win-the-2027-nba-finals",
+          "question": "Will Atlanta Hawks win the 2027 NBA Finals?",
+          "outcomes": "[\"Yes\", \"No\"]",
+          "outcomePrices": "[\"0.011\", \"0.989\"]",
+          "clobTokenIds": "[\"66978283296201729156011778181685232128845704002364165961550702560777069065938\", \"53740243536528684702793012157848138286775243712655602201758957636071953867495\"]",
+          "bestBid": 0.01,
+          "bestAsk": 0.012,
+          "lastTradePrice": 0.012,
+          "volume24hr": 350,
+          "liquidityNum": 299980.126666996,
+          "endDate": "2027-07-01T03:59:00Z",
+          "active": true,
+          "closed": false,
+          "acceptingOrders": true,
+          "feeSchedule": { "exponent": 1, "rate": 0.05, "takerOnly": true, "rebateRate": 0.15 },
+          "description": "Long description with a link https://evil.example/event/phishing that must never reach a URL."
+        },
+        {
+          "id": "12",
+          "conditionId": "0x2222222222222222222222222222222222222222222222222222222222222222",
+          "slug": "will-boston-celtics-win-the-2027-nba-finals",
+          "question": "Will Boston Celtics win the 2027 NBA Finals?",
+          "outcomes": ["Yes", "No"],
+          "outcomePrices": [0.04, 0.96],
+          "clobTokenIds": [
+            "7000000000000000000000000000000000000000000000000000000000000001",
+            "7000000000000000000000000000000000000000000000000000000000000002"
+          ],
+          "volume24hr": "1200",
+          "liquidityNum": 51000,
+          "endDate": "not a date",
+          "active": true,
+          "closed": false,
+          "acceptingOrders": true
+        },
+        {
+          "id": "13",
+          "conditionId": "not-a-condition-id",
+          "slug": "broken",
+          "question": "Broken market without a condition id",
+          "outcomes": ["Yes", "No"],
+          "outcomePrices": [0.5, 0.5],
+          "active": true,
+          "closed": false
+        },
+        {
+          "id": "14",
+          "conditionId": "0x3333333333333333333333333333333333333333333333333333333333333333",
+          "slug": "already-resolved",
+          "question": "A market that already resolved",
+          "outcomes": ["Yes", "No"],
+          "outcomePrices": [1, 0],
+          "active": true,
+          "closed": true
+        },
+        {
+          "id": "15",
+          "conditionId": "0x4444444444444444444444444444444444444444444444444444444444444444",
+          "slug": "price-out-of-range",
+          "question": "A market whose prices do not add up to probabilities",
+          "outcomes": ["Yes", "No"],
+          "outcomePrices": ["1.5", "0.5"],
+          "active": true,
+          "closed": false
+        }
+      ]
+    }
+  ]
+}

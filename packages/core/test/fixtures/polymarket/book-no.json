@@ -1,0 +1,6 @@
+{
+  "bids": [],
+  "asks": [{ "price": "0.998", "size": "10" }],
+  "min_order_size": 5,
+  "tick_size": 0.001
+}

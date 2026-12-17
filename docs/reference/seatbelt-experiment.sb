@@ -1,0 +1,52 @@
+; Whale 插件沙箱的实验配置（Seatbelt / sandbox-exec）
+;
+; 这是 2026-12-16 在 macOS 26.6.2 上跑通的实验产物，用来证明方案可行，不是生产配置。
+; 生产配置应该由程序生成（路径用 sandbox-exec 的 -D 参数传入，不要像这里一样拼字符串），
+; 并且要经过安全审查。实验结果和待办见 docs/research-notes.md 第 2 节。
+;
+; 占位符：{{HOME}} 用户家目录；{{PLUGIN_DIR}} 单个插件自己的目录；{{TMPDIR}} 该插件的临时目录；
+;         {{NODE_DIR}} 给插件用的 Node 安装目录（建议随应用打包，不要用用户自己装的）。
+; 已知需要补的地方：网络目前是全部放行；按域名限制要配合本地代理；mach-lookup 的白名单按实际运行时的拒绝日志增补。
+
+(version 1)
+(deny default)
+
+(allow process-fork)
+(allow process-exec (subpath "{{PLUGIN_DIR}}") (subpath "/bin") (subpath "/usr") (subpath "/sbin") (subpath "{{NODE_DIR}}"))
+(allow process-info*)
+(allow sysctl-read)
+(allow ipc-posix-shm)
+(allow ipc-posix-sem)
+(allow signal (target same-sandbox))
+(allow mach-lookup
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.SystemConfiguration.configd")
+  (global-name "com.apple.dnssd.service")
+  (global-name "com.apple.networkd")
+  (global-name "com.apple.trustd")
+  (global-name "com.apple.cfprefsd.daemon")
+  (global-name "com.apple.cfprefsd.agent")
+  (global-name "com.apple.system.opendirectoryd.api")
+  (global-name "com.apple.lsd.mapdb")
+  (global-name "com.apple.diagnosticd"))
+; 注意：这里没有放行 com.apple.SecurityServer 和 com.apple.securityd.xpc。
+; 实验证明，不放行这两个，插件进程就连不上系统的钥匙串服务。
+; 家目录只允许 stat，不允许读取和列出内容。
+(allow file-read-metadata
+  (subpath "/") (literal "/Users") (literal "{{HOME}}"))
+(allow file-read*
+  (literal "/") (literal "/Users") (literal "/Applications") (literal "/Library") (literal "/private") (literal "/private/var") (literal "/private/var/folders")
+  (subpath "/bin") (subpath "/usr") (subpath "/sbin") (subpath "/System") (subpath "/Library")
+  (subpath "/private/etc") (subpath "/private/var/db") (subpath "/private/var/select") (subpath "/dev")
+  (subpath "{{NODE_DIR}}")
+  (subpath "{{PLUGIN_DIR}}") (subpath "{{TMPDIR}}"))
+(allow file-write*
+  (subpath "{{PLUGIN_DIR}}") (subpath "{{TMPDIR}}")
+  (literal "/dev/null") (regex #"^/dev/tty") (literal "/dev/dtracehelper")
+  (literal "/private/var/run/mDNSResponder"))
+(allow file-ioctl (literal "/dev/dtracehelper") (literal "/dev/tty"))
+(allow network-outbound (remote ip "*:*") (literal "/private/var/run/mDNSResponder"))
+(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+; 禁止连接本机回环地址，防止插件去连 Whale 自己的本地服务。实验证明这条规则生效。
+(deny network-outbound (remote ip "localhost:*"))

@@ -1,0 +1,17 @@
+{
+  "name": "@whale/core",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Whale core runtime: a pure Node process with no dependency on Electron",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./runtime": "./src/runtime.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.346",
+    "@whale/contracts": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

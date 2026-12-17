@@ -1,0 +1,14 @@
+{
+  "name": "@whale/contracts",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Schemas shared by the Whale desktop app and core runtime",
+  "license": "Apache-2.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

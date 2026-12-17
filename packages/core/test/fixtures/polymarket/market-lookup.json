@@ -1,0 +1,18 @@
+[
+  {
+    "id": "11",
+    "conditionId": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "slug": "will-atlanta-hawks-win-the-2027-nba-finals",
+    "question": "Will Atlanta Hawks win the 2027 NBA Finals?",
+    "outcomes": "[\"Yes\", \"No\"]",
+    "outcomePrices": "[\"0.011\", \"0.989\"]",
+    "clobTokenIds": "[\"66978283296201729156011778181685232128845704002364165961550702560777069065938\", \"53740243536528684702793012157848138286775243712655602201758957636071953867495\"]",
+    "volume24hr": 350,
+    "liquidityNum": 299980.126666996,
+    "endDate": "2027-07-01T03:59:00Z",
+    "active": true,
+    "closed": false,
+    "acceptingOrders": true,
+    "events": [{ "id": "1", "slug": "nba-2027-champion", "title": "NBA: 2027 Champion" }]
+  }
+]

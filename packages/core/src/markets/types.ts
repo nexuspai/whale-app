@@ -1,0 +1,22 @@
+import type { MarketSummary, OrderBook } from '@whale/contracts'
+
+/** A market core has fetched, together with what is needed to read its order book. */
+export interface FetchedMarket {
+  summary: MarketSummary
+  /** One CLOB token id per outcome, in the same order as `summary.outcomes`. */
+  tokenIds: string[]
+}
+
+export interface MarketDataSource {
+  search(query: string, limit: number): Promise<FetchedMarket[]>
+  getByConditionId(conditionId: string): Promise<FetchedMarket | null>
+  orderbook(market: FetchedMarket): Promise<OrderBook>
+}
+
+/** Thrown by a data source when Polymarket cannot be reached or returns something unusable. */
+export class MarketDataError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'MarketDataError'
+  }
+}

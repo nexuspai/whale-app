@@ -1,0 +1,28 @@
+{
+  "name": "whale",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Open-source, local-first desktop AI assistant for prediction markets",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "pnpm --filter @whale/desktop dev",
+    "build": "pnpm --filter @whale/desktop build",
+    "typecheck": "tsc -p packages/contracts/tsconfig.json && tsc -p packages/core/tsconfig.json && tsc -p apps/desktop/tsconfig.node.json && tsc -p apps/desktop/tsconfig.web.json",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "packageManager": "pnpm@11.29.1"
+}

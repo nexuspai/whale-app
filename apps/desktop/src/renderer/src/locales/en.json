@@ -1,0 +1,41 @@
+{
+  "app": {
+    "tagline": "Research Polymarket with your own Claude Code",
+    "emptyHint": "Ask about a market, a match or a theme. Whale reads the market data and gives you a link; you trade on Polymarket with your own account.",
+    "suggestion": {
+      "one": "Any interesting NBA markets tonight?",
+      "two": "Show me sports markets where the order book looks one-sided"
+    },
+    "placeholder": "Ask about a market…",
+    "send": "Send",
+    "stop": "Stop",
+    "core": {
+      "starting": "Starting…",
+      "ready": "Ready",
+      "stopped": "The assistant stopped. Restarting…"
+    },
+    "claude": {
+      "detecting": "Looking for Claude Code…",
+      "found": "Claude Code {{version}}",
+      "foundNoVersion": "Claude Code",
+      "missing": "Claude Code not found. Install it and restart Whale."
+    },
+    "settings": {
+      "label": "Claude Code settings",
+      "harness": "My Claude Code setup",
+      "isolated": "Clean session",
+      "harnessHint": "Uses your Claude Code skills, hooks and allow rules",
+      "isolatedHint": "Only Whale's tools, none of your Claude Code settings"
+    }
+  },
+  "chat": {
+    "openPolymarket": "Go to Polymarket",
+    "approve": "Allow",
+    "deny": "Deny",
+    "approved": "Allowed",
+    "denied": "Denied",
+    "toolResult": "Result",
+    "turnFailed": "That turn failed. Please try again.",
+    "requestFailed": "The request failed."
+  }
+}

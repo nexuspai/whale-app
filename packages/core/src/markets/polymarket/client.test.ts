@@ -1,0 +1,183 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { MarketDataError } from '../types'
+import { PolymarketClient } from './client'
+import { GAMMA_API, CLOB_API } from './http'
+
+const fixture = (name: string) =>
+  readFileSync(new URL(`../../../test/fixtures/polymarket/${name}.json`, import.meta.url), 'utf8')
+const FIRST = '0x1111111111111111111111111111111111111111111111111111111111111111'
+const SECOND = '0x2222222222222222222222222222222222222222222222222222222222222222'
+
+function fakeFetch(
+  routes: Record<string, unknown>,
+  calls: string[],
+  respond?: (url: string) => Response | undefined
+) {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    calls.push(`${init?.method ?? 'GET'} ${url}`)
+    const custom = respond?.(url)
+    if (custom) {
+      return custom
+    }
+    const body = routes[url]
+    return body === undefined
+      ? new Response('nope', { status: 404 })
+      : new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+  }) as typeof fetch
+}
+
+describe('PolymarketClient.search', () => {
+  it('parses the recorded search response', async () => {
+    const calls: string[] = []
+    const body = JSON.parse(fixture('search'))
+    const client = new PolymarketClient(
+      fakeFetch(
+        { [`${GAMMA_API}/public-search?q=NBA&limit_per_type=10&events_status=active`]: body },
+        calls
+      )
+    )
+    const markets = await client.search('NBA', 10)
+    expect(markets.map((market) => market.summary.question)).toEqual([
+      'Will Atlanta Hawks win the 2027 NBA Finals?',
+      'Will Boston Celtics win the 2027 NBA Finals?'
+    ])
+    expect(markets[0]?.summary).toEqual({
+      conditionId: FIRST,
+      slug: 'will-atlanta-hawks-win-the-2027-nba-finals',
+      eventSlug: 'nba-2027-champion',
+      question: 'Will Atlanta Hawks win the 2027 NBA Finals?',
+      outcomes: [
+        { name: 'Yes', price: 0.011 },
+        { name: 'No', price: 0.989 }
+      ],
+      volume24hr: 350,
+      liquidity: 299980.126666996,
+      endsAt: '2027-07-01T03:59:00.000Z',
+      acceptingOrders: true,
+      feeRate: 0.05
+    })
+    expect(markets[1]?.summary.endsAt).toBeNull()
+    expect(calls).toEqual([
+      `GET ${GAMMA_API}/public-search?q=NBA&limit_per_type=10&events_status=active`
+    ])
+  })
+
+  it('honours the limit', async () => {
+    const body = JSON.parse(fixture('search'))
+    const client = new PolymarketClient(
+      fakeFetch(
+        { [`${GAMMA_API}/public-search?q=NBA&limit_per_type=1&events_status=active`]: body },
+        []
+      )
+    )
+    expect((await client.search('NBA', 1)).length).toBe(1)
+  })
+
+  it('encodes the query so it cannot add parameters', async () => {
+    const calls: string[] = []
+    const client = new PolymarketClient(fakeFetch({}, calls))
+    await client.search('a&limit_per_type=999', 5).catch(() => undefined)
+    expect(calls[0]).toBe(
+      `GET ${GAMMA_API}/public-search?q=a%26limit_per_type%3D999&limit_per_type=5&events_status=active`
+    )
+  })
+})
+
+describe('PolymarketClient.getByConditionId', () => {
+  it('takes the event slug from the market lookup, not from the caller', async () => {
+    const body = JSON.parse(fixture('market-lookup'))
+    const client = new PolymarketClient(
+      fakeFetch({ [`${GAMMA_API}/markets?condition_ids=${FIRST}`]: body }, [])
+    )
+    const market = await client.getByConditionId(FIRST)
+    expect(market?.summary.eventSlug).toBe('nba-2027-champion')
+    expect(market?.tokenIds).toHaveLength(2)
+  })
+
+  it('returns null when the id is not in the response', async () => {
+    const body = JSON.parse(fixture('market-lookup'))
+    const client = new PolymarketClient(
+      fakeFetch({ [`${GAMMA_API}/markets?condition_ids=${SECOND}`]: body }, [])
+    )
+    expect(await client.getByConditionId(SECOND)).toBeNull()
+  })
+})
+
+describe('PolymarketClient.orderbook', () => {
+  it('reads one book per outcome token and drops malformed levels', async () => {
+    const market = {
+      summary: { conditionId: FIRST, outcomes: [{ name: 'Yes' }, { name: 'No' }] },
+      tokenIds: ['111', '222']
+    } as never
+    const client = new PolymarketClient(
+      fakeFetch(
+        {
+          [`${CLOB_API}/book?token_id=111`]: JSON.parse(fixture('book-yes')),
+          [`${CLOB_API}/book?token_id=222`]: JSON.parse(fixture('book-no'))
+        },
+        []
+      )
+    )
+    const book = await client.orderbook(market)
+    expect(book.outcomes[0]).toEqual({
+      name: 'Yes',
+      tokenId: '111',
+      bestBid: 0.001,
+      bestAsk: 0.999,
+      bids: [{ price: 0.001, size: 1058915 }],
+      asks: [
+        { price: 0.999, size: 21250203.46 },
+        { price: 0.998, size: 4096000 }
+      ],
+      minOrderSize: 5,
+      tickSize: 0.001
+    })
+    expect(book.outcomes[1]?.bestBid).toBeNull()
+  })
+})
+
+describe('PolymarketClient failures', () => {
+  const market = {
+    summary: { conditionId: FIRST, outcomes: [{ name: 'Yes' }] },
+    tokenIds: ['111']
+  } as never
+
+  it('turns HTTP errors into MarketDataError', async () => {
+    const client = new PolymarketClient(
+      fakeFetch({}, [], () => new Response('boom', { status: 503 }))
+    )
+    await expect(client.getByConditionId(FIRST)).rejects.toBeInstanceOf(MarketDataError)
+  })
+
+  it('turns network failures into MarketDataError', async () => {
+    const client = new PolymarketClient((async () => {
+      throw new TypeError('fetch failed')
+    }) as typeof fetch)
+    await expect(client.getByConditionId(FIRST)).rejects.toThrow('could not reach Polymarket')
+    await expect(client.orderbook(market)).rejects.toBeInstanceOf(MarketDataError)
+  })
+
+  it('refuses non-JSON and oversized responses', async () => {
+    const html = new PolymarketClient(
+      fakeFetch({}, [], () => new Response('<html>', { status: 200 }))
+    )
+    await expect(html.getByConditionId(FIRST)).rejects.toThrow('not JSON')
+    const huge = new PolymarketClient(
+      fakeFetch(
+        {},
+        [],
+        () =>
+          new Response('{}', {
+            status: 200,
+            headers: { 'content-length': String(9 * 1024 * 1024) }
+          })
+      )
+    )
+    await expect(huge.getByConditionId(FIRST)).rejects.toThrow('too large')
+  })
+})
