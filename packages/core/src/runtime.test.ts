@@ -114,12 +114,30 @@ describe('core over a real message channel', () => {
     expect(await peer.call('1', 'app.ping')).toEqual({ pong: true })
     expect(await peer.call('2', 'app.getStatus')).toEqual({
       coreVersion: '0.0.1',
-      claude: { state: 'detecting', path: null, version: null }
+      claude: { state: 'detecting', path: null, version: null },
+      turn: 'idle'
     })
     core.setCli({ path: null, version: null })
     expect(await peer.call('3', 'app.getStatus')).toMatchObject({
       claude: { state: 'missing', path: null }
     })
+  })
+
+  it('reports whether a turn is running, so a window that restores a session knows it may send', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const core = createCore({ runner: scripted(async () => gate) })
+    const peer = connect(core)
+    const turnState = async (id: string) =>
+      (await peer.call(id, 'app.getStatus')) as { turn: string }
+    expect((await turnState('1')).turn).toBe('idle')
+    const turn = peer.call('2', 'chat.send', { text: 'hi' })
+    await vi.waitFor(async () => expect((await turnState('3')).turn).toBe('running'))
+    release()
+    await turn
+    expect((await turnState('4')).turn).toBe('idle')
   })
 
   it('refuses a request that arrives without a scope', async () => {

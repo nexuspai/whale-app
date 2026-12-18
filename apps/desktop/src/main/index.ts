@@ -60,7 +60,7 @@ function broadcast(
       if (channel === 'whale:event') {
         window.webContents.send(channel, second, payload)
       } else {
-        window.webContents.send(channel, { state: second })
+        window.webContents.send(channel, second)
       }
     }
   }

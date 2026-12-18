@@ -1,12 +1,18 @@
 import type { BrowserWindow } from 'electron'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { SessionEvent } from '@whale/contracts'
 import type { CoreClient } from './core-client'
+
+/** Set to a directory to save pictures of the hidden window there: WHALE_SMOKE_SHOTS=/tmp/shots. */
+const SHOTS_DIR = process.env['WHALE_SMOKE_SHOTS']
 
 /**
  * `electron . --smoke`: starts the real app with a hidden window, exercises the whole path
  * (core process, network, link issue and validation, renderer) and exits. Set
  * WHALE_SMOKE_CHAT=1 to also run one real turn through the user's Claude Code, or
  * WHALE_SMOKE_SCRIPTED=1 to drive the real window with a scripted agent full of injected links.
+ * WHALE_SMOKE_SHOTS=<dir> saves pictures of the hidden window to that directory.
  */
 export async function runSmoke(deps: {
   core: CoreClient
@@ -58,12 +64,18 @@ export async function runSmoke(deps: {
     report.rendererMounted = await window.webContents.executeJavaScript(
       'document.getElementById("root")?.childElementCount > 0'
     )
+    report.composer = await checkComposer(window)
+    if (!(report.composer as { usable: boolean }).usable) {
+      code = 1
+    }
+    await shot(window, 'empty')
 
     if (deps.scripted) {
       report.scripted = await runScripted(window, deps.scripted.opened)
       if (!(report.scripted as { pass: boolean }).pass) {
         code = 1
       }
+      await shot(window, 'scripted')
     }
 
     if (process.env['WHALE_SMOKE_CHAT'] === '1') {
@@ -100,8 +112,51 @@ export async function runSmoke(deps: {
   deps.finish(code)
 }
 
+async function shot(window: BrowserWindow, name: string): Promise<void> {
+  if (!SHOTS_DIR) {
+    return
+  }
+  mkdirSync(SHOTS_DIR, { recursive: true })
+  const image = await window.webContents.capturePage()
+  writeFileSync(join(SHOTS_DIR, `${name}.png`), image.toPNG())
+}
+
 /**
- * Drives the real window like a user: sends a message through the preload bridge, answers the
+ * The composer has to become usable without the user doing anything: a window that only
+ * learns the turn state from live events could never send a first message.
+ */
+async function checkComposer(window: BrowserWindow): Promise<Record<string, unknown>> {
+  const page = (script: string) => window.webContents.executeJavaScript(script)
+  const deadline = Date.now() + 15_000
+  let state: {
+    onboarding: boolean
+    sendEnabled: boolean
+    stopShown: boolean
+    statusText: string
+  } = { onboarding: false, sendEnabled: false, stopShown: false, statusText: '' }
+  while (Date.now() < deadline) {
+    state = await page(`(() => {
+      const composer = document.querySelector('.composer')
+      return {
+        onboarding: !!document.querySelector('.onboarding'),
+        sendEnabled: !composer.querySelector('button[type="submit"]').disabled,
+        stopShown: !!composer.querySelector('button[type="button"]'),
+        // A missing translation key shows up as the key itself or as "[object Object]".
+        statusText: document.querySelector('.status')?.textContent ?? ''
+      }
+    })()`)
+    if (state.onboarding || state.sendEnabled) {
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  const usable = state.onboarding || state.sendEnabled
+  const statusShown = state.statusText.length > 0 && !state.statusText.includes('app.')
+  return { usable, onboarding: state.onboarding, sendEnabled: state.sendEnabled, statusShown }
+}
+
+/**
+ * Drives the real window like a user: types into the composer and submits the form, answers the
  * two approval cards (deny the first, allow the second), waits for the scripted reply and its
  * link card, checks that nothing in the conversation is a link or an image, clicks the card,
  * and checks what would have been opened.
@@ -121,9 +176,17 @@ async function runScripted(
     }
     return false
   }
-  // Kick the turn off without waiting: chat.send resolves when the whole turn is over, and the
-  // turn cannot finish until the approval cards below are answered.
-  await page(`(window.whale.rpc('chat.send', { text: 'scripted' }), true)`)
+  // Type into the composer and submit the form, as a user would. Not awaited: the request
+  // resolves when the whole turn is over, and the turn cannot finish until the cards below
+  // are answered.
+  await page(`(() => {
+    const input = document.querySelector('.composer input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'scripted')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    document.querySelector('.composer').requestSubmit()
+    return true
+  })()`)
+  const started = await waitFor(`document.querySelectorAll('.item.user').length === 1`, 10_000)
 
   // One card is shown at a time: answer it, then the next appears.
   const firstCard = `document.querySelectorAll('.item.approval[data-decision="pending"]').length === 1`
@@ -174,6 +237,7 @@ async function runScripted(
     secondSummary.includes('https://example.com/chart') &&
     JSON.stringify(dom.decisions) === JSON.stringify(['deny', 'allow'])
   const pass =
+    started &&
     approvals &&
     dom.anchors === 0 &&
     dom.hrefs === 0 &&
@@ -186,7 +250,7 @@ async function runScripted(
     dom.notedAllow === true &&
     opened.length === 1 &&
     /^https:\/\/polymarket\.com\/event\/[a-z0-9-]+$/.test(opened[0] ?? '')
-  return { pass, approvals, firstSummary, secondSummary, dom, opened: [...opened] }
+  return { pass, started, approvals, firstSummary, secondSummary, dom, opened: [...opened] }
 }
 
 async function checkRestart(core: CoreClient): Promise<{ pass: boolean; seconds: number | null }> {

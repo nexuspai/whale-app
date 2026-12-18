@@ -82,7 +82,13 @@ export const ipcRpcRequestSchema = z
 export const openLinkRequestSchema = z.object({ linkId: z.string().min(1).max(64) }).strict()
 
 export const appStatusSchema = z
-  .object({ coreVersion: z.string(), claude: claudeStatusSchema })
+  .object({
+    coreVersion: z.string(),
+    claude: claudeStatusSchema,
+    // A window that starts while a turn is running (or restored a journal) has no live
+    // `session.status` to go by, so it asks for this.
+    turn: z.enum(['idle', 'running'])
+  })
   .strict()
 
 function method<

@@ -106,7 +106,8 @@ export function createCore(deps: CoreDeps = {}): Core {
     'app.ping': () => ({ pong: true as const }),
     'app.getStatus': () => ({
       coreVersion: CORE_VERSION,
-      claude: claudeStatus()
+      claude: claudeStatus(),
+      turn: chat.running ? 'running' : 'idle'
     }),
     'claude.detect': async () => {
       await detectCli()

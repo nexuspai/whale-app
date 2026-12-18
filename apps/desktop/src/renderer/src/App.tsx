@@ -28,7 +28,10 @@ export default function App() {
 
   const refreshStatus = useCallback(async () => {
     try {
-      setClaude((await api.call('app.getStatus', {})).claude)
+      const status = await api.call('app.getStatus', {})
+      setClaude(status.claude)
+      // No live event says "idle" when the window starts or reloads, so core is asked.
+      setTurn(status.turn)
     } catch {
       setClaude(null)
     }
