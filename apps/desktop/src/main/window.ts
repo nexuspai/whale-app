@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron'
+import { BrowserWindow, nativeTheme, shell } from 'electron'
 import { isPolymarketEventUrl } from '@whale/contracts'
 import { resolve } from 'node:path'
 
@@ -51,7 +51,8 @@ export function createMainWindow(deps: {
     show: false,
     autoHideMenuBar: true,
     title: 'Whale',
-    backgroundColor: '#0f1115',
+    // The page paints the window; this only avoids a flash of the wrong colour before it does.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#091119' : '#f9f6f1',
     webPreferences: {
       preload: deps.preload,
       sandbox: true,

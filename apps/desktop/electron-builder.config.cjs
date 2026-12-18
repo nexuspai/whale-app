@@ -8,6 +8,7 @@ module.exports = {
   appId: 'app.whale.desktop',
   productName: 'Whale',
   directories: { output: 'dist', buildResources: 'build' },
+  // out/licenses holds the licence texts of the fonts and the agent SDK that ship inside the app.
   files: ['out/**/*', 'package.json'],
   asar: true,
   mac: {

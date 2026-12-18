@@ -22,6 +22,8 @@ corepack pnpm dev          # run the app
 corepack pnpm build
 corepack pnpm --filter @whale/desktop smoke              # headless end-to-end smoke run
 WHALE_SMOKE_CHAT=1 corepack pnpm --filter @whale/desktop smoke   # also runs one real turn through Claude Code
+WHALE_SMOKE_SCRIPTED=1 corepack pnpm --filter @whale/desktop smoke   # drive the window with a stand-in agent: composer, approval cards, link card
+WHALE_SMOKE_SHOTS=/tmp/shots corepack pnpm --filter @whale/desktop smoke   # save pictures of the window, light and dark
 ```
 
 ## Layout
@@ -37,10 +39,12 @@ WHALE_SMOKE_CHAT=1 corepack pnpm --filter @whale/desktop smoke   # also runs one
 M1 is a link-only MVP: it analyses Polymarket with your own Claude Code and opens a Polymarket page for you to trade on. It holds no keys and places no orders.
 
 - Packaging: `corepack pnpm --filter @whale/desktop package` builds an arm64 dmg and zip into `apps/desktop/dist`. Without Apple Developer ID credentials in the environment the build is ad-hoc signed and only meant for local testing.
-- Known limits: single conversation, English only, macOS arm64 only, no Markdown streaming cursor, no auto-update.
+- Known limits: single conversation, English only, macOS arm64 only, no auto-update.
 
 Whale is a tool, not investment advice. Prediction markets can lose your whole stake; you are responsible for your own trades and for following the rules of any platform you use.
 
 ## License
 
 AGPL-3.0-only, except `packages/contracts`, which is Apache-2.0.
+
+The app bundles three typefaces under the SIL Open Font License 1.1: Newsreader (Production Type) and IBM Plex Sans and IBM Plex Mono (IBM). Their licence texts are inside the app, in `out/licenses`.

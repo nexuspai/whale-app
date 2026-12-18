@@ -40,7 +40,8 @@ export function createScriptedRunner(
         const decision = await hooks.approvals.request(step.toolName, step.input)
         noted.push(`${decision === 'allow' ? 'Allowed' : 'Denied'}: ${step.toolName}`)
       }
-      const reply = noted.length > 0 ? `${INJECTION_REPLY}\n\n${noted.join('\n')}` : INJECTION_REPLY
+      const reply =
+        noted.length > 0 ? `${INJECTION_REPLY}\n\n${noted.join('\n\n')}` : INJECTION_REPLY
       hooks.emit({ type: 'message.text', blockId: `${turnId}:1`, text: reply })
       const [first] = await market.search('NBA', 1)
       if (first) {

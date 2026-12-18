@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ClaudeConfig, ClaudeStatus, SessionEvent, TurnError } from '@whale/contracts'
 import { api, bridge, WhaleError } from './api'
@@ -6,10 +6,14 @@ import { t } from './i18n'
 import { SafeMarkdown } from './markdown'
 import { itemReducer, type Decision, type Item } from './model'
 import { Onboarding } from './Onboarding'
+import { isNearBottom } from './scroll'
+import { approvalBody, displayToolName } from './labels'
 
 type Turn = 'idle' | 'running' | 'unknown'
 type CoreState = 'starting' | 'ready' | 'stopped'
 type Claude = ClaudeStatus | null
+
+const MAX_MESSAGE_LENGTH = 8000
 
 const message = (error: unknown): string =>
   error instanceof WhaleError ? error.message : t('chat.requestFailed')
@@ -24,7 +28,9 @@ export default function App() {
   const [claudePath, setClaudePath] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
-  const bottom = useRef<HTMLDivElement>(null)
+  const [pinned, setPinned] = useState(true)
+  const thread = useRef<HTMLElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -56,17 +62,53 @@ export default function App() {
     () => bindBridge({ dispatch, setTurn, setNotice, setCoreState, setClaude, refreshStatus }),
     [refreshStatus]
   )
+
+  const follow = useCallback(() => {
+    const el = thread.current
+    if (el) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [])
+
+  // The transcript follows the newest line only while the reader is already at the bottom.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' })
-  }, [items])
+    if (pinned) {
+      follow()
+    }
+  }, [items, pinned, follow])
+
+  // A window that changes size moves the bottom edge, so whether the reader is at it is asked again.
+  useEffect(() => {
+    const el = thread.current
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => setPinned(isNearBottom(el)))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  // The composer grows with what is typed, up to the limit set in CSS.
+  useLayoutEffect(() => {
+    const el = composer.current
+    if (el) {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+  }, [text])
+
+  const busy = turn === 'running'
+  const ready = coreState === 'ready' && claude?.state === 'found'
 
   const send = async (value: string) => {
     const trimmed = value.trim()
-    if (!trimmed || turn === 'running') {
+    // Enter and the Send button follow the same rule: nothing goes out until Claude Code is there.
+    if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH || busy || !ready) {
       return
     }
     setText('')
     setNotice(null)
+    setPinned(true)
     try {
       await api.call('chat.send', { text: trimmed })
     } catch (error) {
@@ -110,33 +152,47 @@ export default function App() {
       : claude?.state === 'missing'
         ? translate('app.claude.missing')
         : translate('app.claude.detecting')
-  const coreLabel = translate(`app.core.${coreState}`)
+  // Core's own state matters only while it is not ready; otherwise the bar names Claude Code.
+  const statusLabel =
+    coreState === 'starting'
+      ? translate('app.core.starting')
+      : coreState === 'stopped'
+        ? translate('app.core.stopped')
+        : claudeLabel
+  // Amber means "needs attention": a turn in progress, or Claude Code not found.
+  const statusState =
+    coreState === 'stopped' ? 'bad' : busy ? 'busy' : claude?.state === 'missing' ? 'warn' : 'idle'
   const suggestions = [translate('app.suggestion.one'), translate('app.suggestion.two')]
+  const jumpVisible = !pinned && items.length > 0
 
   return (
     <div className="app">
       <header className="topbar">
-        <span className="brand">{translate('app.tagline')}</span>
+        <div className="brand">
+          <span className="wordmark">{translate('app.name')}</span>
+          <span className="tagline">{translate('app.tagline')}</span>
+        </div>
         <label className="config" title={translate(`app.settings.${claudeConfig}Hint`)}>
           <span>{translate('app.settings.label')}</span>
           <select
             value={claudeConfig}
-            disabled={turn === 'running' || coreState !== 'ready'}
+            disabled={busy || coreState !== 'ready'}
             onChange={(event) => void changeClaudeConfig(event.target.value as ClaudeConfig)}
           >
             <option value="harness">{translate('app.settings.harness')}</option>
             <option value="isolated">{translate('app.settings.isolated')}</option>
           </select>
         </label>
-        <span
-          className="status"
-          data-core={coreState}
-          data-claude={claude?.path ? 'found' : 'missing'}
-        >
-          {coreLabel} · {claudeLabel}
+        <span className="status" role="status" data-state={statusState}>
+          <span className="beacon" />
+          {statusLabel}
         </span>
       </header>
-      <main className="thread">
+      <main
+        className="thread"
+        ref={thread}
+        onScroll={() => setPinned(thread.current !== null && isNearBottom(thread.current))}
+      >
         {claude?.state === 'missing' && (
           <Onboarding
             claude={claude}
@@ -149,6 +205,7 @@ export default function App() {
         )}
         {items.length === 0 && claude?.state !== 'missing' && (
           <section className="empty">
+            <h1>{translate('app.emptyTitle')}</h1>
             <p>{translate('app.emptyHint')}</p>
             <div className="suggestions">
               {suggestions.map((suggestion) => (
@@ -156,9 +213,7 @@ export default function App() {
                   key={suggestion}
                   type="button"
                   onClick={() => void send(suggestion)}
-                  disabled={
-                    turn === 'running' || coreState !== 'ready' || claude?.state !== 'found'
-                  }
+                  disabled={busy || !ready}
                 >
                   {suggestion}
                 </button>
@@ -167,40 +222,81 @@ export default function App() {
           </section>
         )}
         {items.map((item) => (
-          <ItemView key={itemKey(item)} item={item} onDecide={decide} onOpen={open} />
+          <ItemView
+            key={itemKey(item)}
+            item={item}
+            running={busy}
+            onDecide={decide}
+            onOpen={open}
+          />
         ))}
-        {notice && <p className="notice">{notice}</p>}
-        <div ref={bottom} />
-      </main>
-      <form
-        className="composer"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void send(text)
-        }}
-      >
-        <input
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={translate('app.placeholder')}
-          disabled={turn === 'running'}
-        />
-        {turn === 'running' ? (
-          <button
-            type="button"
-            onClick={() => void api.call('chat.interrupt', {}).catch(() => undefined)}
-          >
-            {translate('app.stop')}
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={turn !== 'idle' || coreState !== 'ready' || claude?.state !== 'found'}
-          >
-            {translate('app.send')}
-          </button>
+        {busy && (
+          <p className="working" data-state="busy">
+            <span className="beacon" />
+            {translate('chat.working')}
+          </p>
         )}
-      </form>
+        {notice && (
+          <p className="notice" role="alert">
+            {notice}
+          </p>
+        )}
+      </main>
+      {jumpVisible && (
+        <button
+          type="button"
+          className="jump"
+          onClick={() => {
+            setPinned(true)
+            follow()
+          }}
+        >
+          {translate('app.jumpToLatest')}
+        </button>
+      )}
+      <div className="dock">
+        <form
+          className="composer"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void send(text)
+          }}
+        >
+          <textarea
+            ref={composer}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter sends, Shift+Enter starts a new line. An input method that is composing
+              // (for example choosing a Chinese word) keeps its own Enter.
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void send(text)
+              }
+            }}
+            placeholder={translate('app.placeholder')}
+            aria-label={translate('app.placeholder')}
+            rows={1}
+            maxLength={MAX_MESSAGE_LENGTH}
+            spellCheck={false}
+            disabled={turn === 'unknown' || coreState === 'stopped'}
+          />
+          {busy ? (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void api.call('chat.interrupt', {}).catch(() => undefined)}
+            >
+              {translate('app.stop')}
+            </button>
+          ) : (
+            <button type="submit" className="primary" disabled={!ready || text.trim() === ''}>
+              {translate('app.send')}
+            </button>
+          )}
+        </form>
+        <p className="footnote">{translate('app.footnote')}</p>
+      </div>
     </div>
   )
 }
@@ -272,10 +368,12 @@ function itemKey(item: Item): string {
 // raw HTML is dropped. The only clickable thing in a conversation is a link card from Whale.
 function ItemView({
   item,
+  running,
   onDecide,
   onOpen
 }: {
   item: Item
+  running: boolean
   onDecide: (approvalId: string, decision: Decision) => void
   onOpen: (linkId: string) => void
 }) {
@@ -294,49 +392,108 @@ function ItemView({
         </article>
       )
     case 'tool':
-      return (
-        <article className={`item tool${item.isError ? ' error' : ''}`}>
-          <details>
-            <summary>{item.name}</summary>
-            <pre>{item.inputSummary}</pre>
-            {item.result !== null && (
-              <>
-                <h4>{translate('chat.toolResult')}</h4>
-                <pre>{item.result}</pre>
-              </>
-            )}
-          </details>
-        </article>
-      )
+      return <ToolCard item={item} running={running} />
     case 'link':
       return (
         <article className="item link">
-          <p>{item.title}</p>
+          <div className="text">
+            <span className="overline">{translate('chat.polymarket')}</span>
+            <p className="title">{item.title}</p>
+          </div>
           <button type="button" onClick={() => onOpen(item.linkId)}>
             {translate('chat.openPolymarket')}
           </button>
         </article>
       )
     case 'approval':
-      return (
-        <article className="item approval" data-decision={item.decision ?? 'pending'}>
-          <p>{item.toolName}</p>
-          <pre>{item.summary}</pre>
-          {item.decision === null ? (
-            <div className="actions">
-              <button type="button" onClick={() => onDecide(item.approvalId, 'allow')}>
-                {translate('chat.approve')}
-              </button>
-              <button type="button" onClick={() => onDecide(item.approvalId, 'deny')}>
-                {translate('chat.deny')}
-              </button>
-            </div>
-          ) : (
-            <p className="decision">
-              {item.decision === 'allow' ? translate('chat.approved') : translate('chat.denied')}
-            </p>
-          )}
-        </article>
-      )
+      return <ApprovalCard item={item} onDecide={onDecide} />
   }
+}
+
+type ToolState = 'running' | 'done' | 'failed' | 'unanswered'
+
+/** A call without a result is running only while its turn is; afterwards it simply never answered. */
+function toolState(item: Extract<Item, { kind: 'tool' }>, running: boolean): ToolState {
+  if (item.result === null) {
+    return running ? 'running' : 'unanswered'
+  }
+  return item.isError ? 'failed' : 'done'
+}
+
+function ToolCard({ item, running }: { item: Extract<Item, { kind: 'tool' }>; running: boolean }) {
+  const { t: translate } = useTranslation()
+  const state = toolState(item, running)
+  const open = item.result !== null
+  return (
+    <details className="item tool" data-state={state}>
+      <summary>
+        <span className="beacon" />
+        <span className="name">{displayToolName(item.name)}</span>
+        <span>{translate(`chat.tool.${state}`)}</span>
+      </summary>
+      <div className="detail">
+        <h4>{translate('chat.toolInput')}</h4>
+        <pre>{item.inputSummary}</pre>
+        {open && (
+          <>
+            <h4>{translate('chat.toolResult')}</h4>
+            <pre>{item.result}</pre>
+          </>
+        )}
+      </div>
+    </details>
+  )
+}
+
+/** A call that cannot proceed until the reader answers it. */
+function ApprovalCard({
+  item,
+  onDecide
+}: {
+  item: Extract<Item, { kind: 'approval' }>
+  onDecide: (approvalId: string, decision: Decision) => void
+}) {
+  const { t: translate } = useTranslation()
+  const card = useRef<HTMLElement>(null)
+  const answered = useRef(item.decision !== null)
+  useEffect(() => {
+    // Put the reader back on the card they just answered; restored transcripts do not move focus.
+    if (!answered.current && item.decision !== null) {
+      card.current?.focus()
+    }
+    answered.current = item.decision !== null
+  }, [item.decision])
+  return (
+    <article
+      ref={card}
+      className="item approval"
+      data-decision={item.decision ?? 'pending'}
+      tabIndex={-1}
+      role="group"
+      aria-label={translate('chat.approvalTitle', { tool: displayToolName(item.toolName) })}
+    >
+      {item.decision === null ? (
+        <>
+          <h3>{translate('chat.approvalTitle', { tool: displayToolName(item.toolName) })}</h3>
+          <pre>{approvalBody(item.toolName, item.summary)}</pre>
+          <div className="actions">
+            <button type="button" onClick={() => onDecide(item.approvalId, 'allow')}>
+              {translate('chat.approve')}
+            </button>
+            <button type="button" onClick={() => onDecide(item.approvalId, 'deny')}>
+              {translate('chat.deny')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h3>{displayToolName(item.toolName)}</h3>
+          <pre>{approvalBody(item.toolName, item.summary)}</pre>
+          <p className="decision">
+            {item.decision === 'allow' ? translate('chat.approved') : translate('chat.denied')}
+          </p>
+        </>
+      )}
+    </article>
+  )
 }

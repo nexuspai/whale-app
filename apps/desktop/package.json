@@ -8,7 +8,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node scripts/build-core.mjs && electron-vite dev",
-    "build": "electron-vite build && node scripts/build-core.mjs",
+    "build": "electron-vite build && node scripts/build-core.mjs && node scripts/copy-licenses.mjs",
     "start": "electron .",
     "smoke": "electron . --smoke",
     "package": "corepack pnpm build && electron-builder --mac --arm64 --config electron-builder.config.cjs"

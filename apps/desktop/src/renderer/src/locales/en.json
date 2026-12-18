@@ -1,6 +1,8 @@
 {
   "app": {
+    "name": "Whale",
     "tagline": "Research Polymarket with your own Claude Code",
+    "emptyTitle": "What would you like to research?",
     "emptyHint": "Ask about a market, a match or a theme. Whale reads the market data and gives you a link; you trade on Polymarket with your own account.",
     "suggestion": {
       "one": "Any interesting NBA markets tonight?",
@@ -9,9 +11,10 @@
     "placeholder": "Ask about a market…",
     "send": "Send",
     "stop": "Stop",
+    "jumpToLatest": "Jump to latest",
+    "footnote": "Research only. Whale holds no keys, places no orders and is not investment advice.",
     "core": {
       "starting": "Starting…",
-      "ready": "Ready",
       "stopped": "The assistant stopped. Restarting…"
     },
     "claude": {
@@ -29,12 +32,22 @@
     }
   },
   "chat": {
+    "working": "Claude Code is working…",
     "openPolymarket": "Go to Polymarket",
+    "polymarket": "Polymarket",
+    "approvalTitle": "Claude Code wants to use {{tool}}",
     "approve": "Allow",
     "deny": "Deny",
     "approved": "Allowed",
     "denied": "Denied",
+    "toolInput": "Input",
     "toolResult": "Result",
+    "tool": {
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "unanswered": "no result"
+    },
     "requestFailed": "The request failed.",
     "error": {
       "auth": "Claude Code is not signed in. Open Terminal, run claude and sign in, then try again.",

@@ -350,7 +350,7 @@ whale/
 | 语言 | TypeScript；Secure Enclave 辅助程序用 Swift | Orca 已经在用 TypeScript 7 |
 | 运行时 | Node 24、pnpm | 用 `node:sqlite`，不需要编译原生模块。Polymarket 的官方 SDK 也要求 Node 24 |
 | 桌面 | Electron（当前稳定版）、electron-vite、electron-builder、electron-updater | Orca 目前在 Electron 45 |
-| 界面 | React 19、Tailwind 4、shadcn 和 Radix、zustand | 和 Orca 一致 |
+| 界面 | React 19、react-markdown、原生 CSS（oklch 色彩变量，跟随系统浅色/深色）、i18next | M1 的界面很小，也不引入组件库：少一层供应链，样式完全可见。之后界面变复杂时再评估 Tailwind 和组件库 |
 | 校验 | zod | 所有契约和 RPC 参数 |
 | AI 接入 | `@anthropic-ai/claude-agent-sdk`（精确锁版本）、`codex app-server`、`@modelcontextprotocol/sdk` | Orca 把 SDK 精确锁在 `0.3.346` |
 | Polymarket | `@polymarket/client`（官方 SDK，MIT） | 只在 Core 的市场适配器里用，不进签名服务 |

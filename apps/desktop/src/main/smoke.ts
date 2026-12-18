@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import { nativeTheme, type BrowserWindow } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SessionEvent } from '@whale/contracts'
@@ -12,7 +12,8 @@ const SHOTS_DIR = process.env['WHALE_SMOKE_SHOTS']
  * (core process, network, link issue and validation, renderer) and exits. Set
  * WHALE_SMOKE_CHAT=1 to also run one real turn through the user's Claude Code, or
  * WHALE_SMOKE_SCRIPTED=1 to drive the real window with a scripted agent full of injected links.
- * WHALE_SMOKE_SHOTS=<dir> saves pictures of the hidden window to that directory.
+ * WHALE_SMOKE_SHOTS=<dir> saves pictures of the hidden window to that directory, in both
+ * the light and the dark appearance.
  */
 export async function runSmoke(deps: {
   core: CoreClient
@@ -68,14 +69,18 @@ export async function runSmoke(deps: {
     if (!(report.composer as { usable: boolean }).usable) {
       code = 1
     }
-    await shot(window, 'empty')
+    report.fonts = await checkFonts(window)
+    if (!(report.fonts as { loaded: boolean }).loaded) {
+      code = 1
+    }
+    await shots(window, 'empty')
 
     if (deps.scripted) {
       report.scripted = await runScripted(window, deps.scripted.opened)
       if (!(report.scripted as { pass: boolean }).pass) {
         code = 1
       }
-      await shot(window, 'scripted')
+      await shots(window, 'scripted')
     }
 
     if (process.env['WHALE_SMOKE_CHAT'] === '1') {
@@ -87,7 +92,7 @@ export async function runSmoke(deps: {
           links.push(payload.link.linkId)
         }
       })
-      const session = await core.request(
+      const turn = core.request(
         'chat.send',
         {
           text: 'Use search_markets to find one active NBA market, then call show_market_link for it. Reply with one short sentence and no links.'
@@ -95,9 +100,20 @@ export async function runSmoke(deps: {
         // The smoke run stands in for the window here, so it is stamped as the UI.
         'ui'
       )
+      // A picture of the reply while it is still arriving, if the model streamed any text.
+      const streamed = await waitForPage(
+        window,
+        `!!document.querySelector('.item.assistant.streaming')`,
+        60_000
+      )
+      if (streamed) {
+        await shots(window, 'streaming')
+      }
+      const session = await turn
       core.removeSmokeListener(listenerId)
-      report.chat = { session, eventTypes: [...new Set(types)], links }
+      report.chat = { session, eventTypes: [...new Set(types)], links, streamed }
       report.turnCompleted = types.includes('turn.completed')
+      await shots(window, 'chat')
     }
     report.restart = await checkRestart(core)
     if (!(report.restart as { pass: boolean }).pass) {
@@ -112,13 +128,48 @@ export async function runSmoke(deps: {
   deps.finish(code)
 }
 
-async function shot(window: BrowserWindow, name: string): Promise<void> {
+async function waitForPage(window: BrowserWindow, condition: string, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms
+  while (Date.now() < deadline) {
+    if (await window.webContents.executeJavaScript(condition)) {
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  return false
+}
+
+async function shots(window: BrowserWindow, name: string): Promise<void> {
   if (!SHOTS_DIR) {
     return
   }
   mkdirSync(SHOTS_DIR, { recursive: true })
-  const image = await window.webContents.capturePage()
-  writeFileSync(join(SHOTS_DIR, `${name}.png`), image.toPNG())
+  const original = nativeTheme.themeSource
+  for (const theme of ['light', 'dark'] as const) {
+    nativeTheme.themeSource = theme
+    // Give the renderer a moment to apply the new appearance before the picture.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const image = await window.webContents.capturePage()
+    writeFileSync(join(SHOTS_DIR, `${name}-${theme}.png`), image.toPNG())
+  }
+  nativeTheme.themeSource = original
+}
+
+/**
+ * The three typefaces ship with the app. A packaged build serves them from its own asar under
+ * a strict content security policy, so this is checked in the real window.
+ */
+async function checkFonts(window: BrowserWindow): Promise<Record<string, unknown>> {
+  const families = ['Newsreader Variable', 'IBM Plex Sans', 'IBM Plex Mono']
+  const faces = (await window.webContents.executeJavaScript(`(async () => {
+    const families = ${JSON.stringify(families)}
+    await Promise.all(families.map((family) => document.fonts.load('16px "' + family + '"')))
+    return families.map((family) => [...document.fonts].filter(
+      (face) => face.family.replace(/"/g, '') === family && face.status === 'loaded'
+    ).length)
+  })()`)) as number[]
+  const counts = Object.fromEntries(families.map((family, index) => [family, faces[index] ?? 0]))
+  return { loaded: faces.every((count) => count > 0), ...counts }
 }
 
 /**
@@ -130,28 +181,42 @@ async function checkComposer(window: BrowserWindow): Promise<Record<string, unkn
   const deadline = Date.now() + 15_000
   let state: {
     onboarding: boolean
+    inputEnabled: boolean
     sendEnabled: boolean
-    stopShown: boolean
     statusText: string
-  } = { onboarding: false, sendEnabled: false, stopShown: false, statusText: '' }
+  } = { onboarding: false, inputEnabled: false, sendEnabled: false, statusText: '' }
   while (Date.now() < deadline) {
     state = await page(`(() => {
-      const composer = document.querySelector('.composer')
+      const input = document.querySelector('.composer textarea')
+      if (input && !input.disabled && !input.value) {
+        // Send stays disabled until there is something to send, so type first.
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'x')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
       return {
         onboarding: !!document.querySelector('.onboarding'),
-        sendEnabled: !composer.querySelector('button[type="submit"]').disabled,
-        stopShown: !!composer.querySelector('button[type="button"]'),
+        inputEnabled: !!input && !input.disabled,
+        sendEnabled: !document.querySelector('.composer button[type="submit"]').disabled,
         // A missing translation key shows up as the key itself or as "[object Object]".
         statusText: document.querySelector('.status')?.textContent ?? ''
       }
     })()`)
-    if (state.onboarding || state.sendEnabled) {
+    if (state.onboarding || (state.inputEnabled && state.sendEnabled)) {
       break
     }
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
-  const usable = state.onboarding || state.sendEnabled
+  const usable = state.onboarding || (state.inputEnabled && state.sendEnabled)
   const statusShown = state.statusText.length > 0 && !state.statusText.includes('app.')
+  // Leave the composer as it was found.
+  await page(`(() => {
+    const input = document.querySelector('.composer textarea')
+    if (input && input.value === 'x') {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    return true
+  })()`)
   return { usable, onboarding: state.onboarding, sendEnabled: state.sendEnabled, statusShown }
 }
 
@@ -166,24 +231,15 @@ async function runScripted(
   opened: string[]
 ): Promise<Record<string, unknown>> {
   const page = (script: string) => window.webContents.executeJavaScript(script)
-  const waitFor = async (condition: string, ms = 20_000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) {
-      if (await page(condition)) {
-        return true
-      }
-      await new Promise((resolve) => setTimeout(resolve, 200))
-    }
-    return false
-  }
-  // Type into the composer and submit the form, as a user would. Not awaited: the request
+  const waitFor = (condition: string, ms = 20_000) => waitForPage(window, condition, ms)
+  // Type into the composer and press Enter, as a user would. Not awaited: the request
   // resolves when the whole turn is over, and the turn cannot finish until the cards below
   // are answered.
   await page(`(() => {
-    const input = document.querySelector('.composer input')
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'scripted')
+    const input = document.querySelector('.composer textarea')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'scripted')
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    document.querySelector('.composer').requestSubmit()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     return true
   })()`)
   const started = await waitFor(`document.querySelectorAll('.item.user').length === 1`, 10_000)
@@ -194,6 +250,7 @@ async function runScripted(
   const firstSummary = (await page(
     `document.querySelector('.item.approval pre').textContent`
   )) as string
+  await shots(window, 'approval')
   // Buttons in a card are Allow, then Deny. Deny the first call: the deny button is the second.
   await page(
     `document.querySelectorAll('.item.approval[data-decision="pending"] button')[1].click()`
@@ -223,9 +280,31 @@ async function runScripted(
       mentionsEvil: thread.innerHTML.includes('evil.example/claim'),
       decisions: [...thread.querySelectorAll('.item.approval')].map((c) => c.dataset.decision),
       notedDeny: thread.textContent.includes('Denied: Bash'),
-      notedAllow: thread.textContent.includes('Allowed: WebFetch')
+      notedAllow: thread.textContent.includes('Allowed: WebFetch'),
+      scrollable: thread.scrollHeight - thread.clientHeight > 0
     }
   })()`)) as Record<string, number | boolean | (string | undefined)[]>
+  // A reader who scrolls back up must not be dragged to the bottom, and must be able to
+  // return there in one click.
+  await page(`(() => {
+    const thread = document.querySelector('.thread')
+    thread.scrollTop = 0
+    return true
+  })()`)
+  const jumpShown = await waitFor(`!!document.querySelector('.jump')`, 5_000)
+  await shots(window, 'scrolled-up')
+  await page(`(document.querySelector('.jump')?.click(), true)`)
+  const jumpHidden = await waitFor(`!document.querySelector('.jump')`, 5_000)
+  const backAtBottom = await page(`(() => {
+    const thread = document.querySelector('.thread')
+    return thread.scrollHeight - thread.scrollTop - thread.clientHeight <= 48
+  })()`)
+  const follow = {
+    jumpShown,
+    jumpHidden,
+    backAtBottom,
+    ok: !dom.scrollable || (jumpShown && jumpHidden && backAtBottom)
+  }
   await page(`document.querySelector('.item.link button').click()`)
   const openDeadline = Date.now() + 5_000
   while (Date.now() < openDeadline && opened.length === 0) {
@@ -238,6 +317,7 @@ async function runScripted(
     JSON.stringify(dom.decisions) === JSON.stringify(['deny', 'allow'])
   const pass =
     started &&
+    follow.ok &&
     approvals &&
     dom.anchors === 0 &&
     dom.hrefs === 0 &&
@@ -250,7 +330,16 @@ async function runScripted(
     dom.notedAllow === true &&
     opened.length === 1 &&
     /^https:\/\/polymarket\.com\/event\/[a-z0-9-]+$/.test(opened[0] ?? '')
-  return { pass, started, approvals, firstSummary, secondSummary, dom, opened: [...opened] }
+  return {
+    pass,
+    started,
+    follow,
+    approvals,
+    firstSummary,
+    secondSummary,
+    dom,
+    opened: [...opened]
+  }
 }
 
 async function checkRestart(core: CoreClient): Promise<{ pass: boolean; seconds: number | null }> {
