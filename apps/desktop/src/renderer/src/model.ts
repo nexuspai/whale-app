@@ -132,6 +132,7 @@ export function applyEvent(items: Item[], event: SessionEvent): Item[] {
       )
     case 'session.status':
     case 'turn.completed':
+    case 'claude.status':
       return items
   }
 }

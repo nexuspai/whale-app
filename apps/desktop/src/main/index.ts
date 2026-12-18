@@ -1,4 +1,6 @@
 import { app, BrowserWindow, session } from 'electron'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SessionEvent } from '@whale/contracts'
 import { CoreClient, type CoreState } from './core-client'
@@ -11,14 +13,21 @@ import {
   preloadPath,
   rendererIndexPath
 } from './window'
+import { RestartPolicy } from './restart-policy'
 import { runSmoke } from './smoke'
 
 const SMOKE = process.argv.includes('--smoke')
-const MAX_RESTARTS = 5
-const RESTART_DELAY_MS = 1_000
-// A core that has been up this long clears the crash budget, so five quick crashes in a row
-// are needed before Whale stops trying.
-const HEALTHY_AFTER_MS = 60_000
+// The scripted agent and the recording opener exist only for smoke runs of an unpackaged build.
+const SCRIPTED_SMOKE = SMOKE && !app.isPackaged && process.env['WHALE_SMOKE_SCRIPTED'] === '1'
+/** URLs the scripted smoke run would have opened. Nothing is opened in that mode. */
+export const smokeOpened: string[] = []
+
+if (SMOKE) {
+  // Keep smoke runs away from the user's own data: a fresh profile every time.
+  app.setPath('userData', mkdtempSync(join(tmpdir(), 'whale-smoke-')))
+}
+// Five quick crashes in a row and Whale stops trying; a core that stays up a minute resets that.
+const restartPolicy = new RestartPolicy({ maxRestarts: 5, delayMs: 1_000, healthyAfterMs: 60_000 })
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -31,8 +40,6 @@ interface Runtime {
 let runtimePromise: Promise<Runtime> | null = null
 let mainWindow: BrowserWindow | null = null
 let coreState: CoreState = 'starting'
-let restarts = 0
-let healthyTimer: NodeJS.Timeout | null = null
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -59,14 +66,8 @@ function broadcast(
 function setCoreState(state: CoreState): void {
   coreState = state
   broadcast('whale:core', state)
-  if (healthyTimer) {
-    clearTimeout(healthyTimer)
-    healthyTimer = null
-  }
   if (state === 'ready') {
-    healthyTimer = setTimeout(() => {
-      restarts = 0
-    }, HEALTHY_AFTER_MS)
+    restartPolicy.ready()
   }
 }
 
@@ -87,17 +88,26 @@ function launchCore(core: CoreClient): void {
 }
 
 function scheduleRestart(): void {
-  if (SMOKE || runtimePromise === null || restarts >= MAX_RESTARTS) {
+  const delay = runtimePromise === null ? null : restartPolicy.exited()
+  if (delay === null) {
     return
   }
-  restarts += 1
   setTimeout(() => {
     void runtimePromise?.then((runtime) => {
       if (!runtime.core.running) {
         launchCore(runtime.core)
       }
     })
-  }, RESTART_DELAY_MS)
+  }, delay)
+}
+
+function coreEnv(proxyEnv: Record<string, string>): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env, ...proxyEnv }
+  delete env['WHALE_SCRIPTED_AGENT']
+  if (SCRIPTED_SMOKE) {
+    env['WHALE_SCRIPTED_AGENT'] = '1'
+  }
+  return env
 }
 
 /** Everything that must happen exactly once, however often windows come and go. */
@@ -117,7 +127,7 @@ async function createRuntime(): Promise<Runtime> {
   const core = new CoreClient({
     entry: join(__dirname, '../core/index.js'),
     dataDir: app.getPath('userData'),
-    env: { ...process.env, ...proxyEnv },
+    env: coreEnv(proxyEnv),
     onEvent: (name, payload) => broadcast('whale:event', name, payload),
     onState: setCoreState,
     onExit: scheduleRestart
@@ -126,7 +136,11 @@ async function createRuntime(): Promise<Runtime> {
   registerIpc({
     core,
     isTrustedSender,
-    openExternal: openInBrowser,
+    openExternal: SCRIPTED_SMOKE
+      ? async (url) => {
+          smokeOpened.push(url)
+        }
+      : openInBrowser,
     resolveLink: (linkId) => core.request('market.resolveLink', { linkId }, 'main'),
     coreState: () => coreState
   })
@@ -186,9 +200,6 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   session.defaultSession.webRequest.onHeadersReceived(null)
-  if (healthyTimer) {
-    clearTimeout(healthyTimer)
-  }
   void runtimePromise?.then((runtime) => runtime.core.stop())
 })
 
@@ -202,6 +213,7 @@ app
       await runSmoke({
         core: runtime.core,
         window,
+        scripted: SCRIPTED_SMOKE ? { opened: smokeOpened } : null,
         report: (report) => process.stdout.write(`${JSON.stringify(report, null, 2)}\n`),
         finish: (code) => app.exit(code)
       })

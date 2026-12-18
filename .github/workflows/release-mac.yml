@@ -1,0 +1,49 @@
+# Builds the macOS app when a version tag is pushed. With the signing secrets configured it
+# signs, notarizes and attaches the dmg and zip to a GitHub Release; without them it still
+# builds and uploads an unsigned artifact for inspection.
+name: Release macOS
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-15
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      # Set by the repository owner once the Apple Developer Program is active; until then the
+      # build is ad-hoc signed and not notarized.
+      CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.MAC_APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.MAC_APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm --filter @whale/desktop package
+      - name: Smoke-test the packaged app
+        run: apps/desktop/dist/mac-arm64/Whale.app/Contents/MacOS/Whale --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whale-mac-arm64
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+      - name: Publish to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Whale $GITHUB_REF_NAME" --generate-notes \
+            apps/desktop/dist/Whale-*.dmg apps/desktop/dist/Whale-*.zip

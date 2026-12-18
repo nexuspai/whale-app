@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ClaudeConfig, SessionEvent } from '@whale/contracts'
+import type { ClaudeConfig, ClaudeStatus, SessionEvent, TurnError } from '@whale/contracts'
 import { api, bridge, WhaleError } from './api'
 import { t } from './i18n'
+import { SafeMarkdown } from './markdown'
 import { itemReducer, type Decision, type Item } from './model'
+import { Onboarding } from './Onboarding'
 
 type Turn = 'idle' | 'running' | 'unknown'
 type CoreState = 'starting' | 'ready' | 'stopped'
-type Claude = { path: string | null; version: string | null } | null
+type Claude = ClaudeStatus | null
 
 const message = (error: unknown): string =>
   error instanceof WhaleError ? error.message : t('chat.requestFailed')
@@ -19,6 +21,7 @@ export default function App() {
   const [coreState, setCoreState] = useState<CoreState>('starting')
   const [claude, setClaude] = useState<Claude>(null)
   const [claudeConfig, setClaudeConfig] = useState<ClaudeConfig>('harness')
+  const [claudePath, setClaudePath] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
@@ -30,7 +33,9 @@ export default function App() {
       setClaude(null)
     }
     try {
-      setClaudeConfig((await api.call('settings.get', {})).claudeConfig)
+      const settings = await api.call('settings.get', {})
+      setClaudeConfig(settings.claudeConfig)
+      setClaudePath(settings.claudePath)
     } catch {
       // Keep the default; the status bar already shows when core is unavailable.
     }
@@ -45,7 +50,7 @@ export default function App() {
 
   // refreshStatus is stable (it only uses state setters), so this subscription is made once.
   useEffect(
-    () => bindBridge({ dispatch, setTurn, setNotice, setCoreState, refreshStatus }),
+    () => bindBridge({ dispatch, setTurn, setNotice, setCoreState, setClaude, refreshStatus }),
     [refreshStatus]
   )
   useEffect(() => {
@@ -94,13 +99,14 @@ export default function App() {
     }
   }
 
-  const claudeLabel = claude
-    ? claude.path
+  const claudeLabel =
+    claude?.state === 'found'
       ? claude.version
         ? translate('app.claude.found', { version: claude.version })
         : translate('app.claude.foundNoVersion')
-      : translate('app.claude.missing')
-    : translate('app.claude.detecting')
+      : claude?.state === 'missing'
+        ? translate('app.claude.missing')
+        : translate('app.claude.detecting')
   const coreLabel = translate(`app.core.${coreState}`)
   const suggestions = [translate('app.suggestion.one'), translate('app.suggestion.two')]
 
@@ -128,7 +134,17 @@ export default function App() {
         </span>
       </header>
       <main className="thread">
-        {items.length === 0 && (
+        {claude?.state === 'missing' && (
+          <Onboarding
+            claude={claude}
+            chosenPath={claudePath}
+            onStatus={(status, chosen) => {
+              setClaude(status)
+              setClaudePath(chosen)
+            }}
+          />
+        )}
+        {items.length === 0 && claude?.state !== 'missing' && (
           <section className="empty">
             <p>{translate('app.emptyHint')}</p>
             <div className="suggestions">
@@ -137,7 +153,9 @@ export default function App() {
                   key={suggestion}
                   type="button"
                   onClick={() => void send(suggestion)}
-                  disabled={turn === 'running' || coreState !== 'ready'}
+                  disabled={
+                    turn === 'running' || coreState !== 'ready' || claude?.state !== 'found'
+                  }
                 >
                   {suggestion}
                 </button>
@@ -172,7 +190,10 @@ export default function App() {
             {translate('app.stop')}
           </button>
         ) : (
-          <button type="submit" disabled={turn !== 'idle' || coreState !== 'ready'}>
+          <button
+            type="submit"
+            disabled={turn !== 'idle' || coreState !== 'ready' || claude?.state !== 'found'}
+          >
             {translate('app.send')}
           </button>
         )}
@@ -186,6 +207,7 @@ interface BridgeDeps {
   setTurn: (turn: Turn) => void
   setNotice: (notice: string | null) => void
   setCoreState: (state: CoreState) => void
+  setClaude: (claude: Claude) => void
   refreshStatus: () => Promise<void>
 }
 
@@ -199,8 +221,11 @@ function bindBridge(deps: BridgeDeps): () => void {
     if (event.type === 'turn.completed') {
       deps.setTurn('idle')
       if (event.isError) {
-        deps.setNotice(t('chat.turnFailed'))
+        deps.setNotice(errorText(event.error))
       }
+    }
+    if (event.type === 'claude.status') {
+      deps.setClaude(event.claude)
     }
   })
   const unsubscribeCore = api.onCoreState((state) => {
@@ -221,12 +246,27 @@ function bindBridge(deps: BridgeDeps): () => void {
   }
 }
 
+function errorText(error: TurnError | undefined): string {
+  switch (error) {
+    case 'auth':
+      return t('chat.error.auth')
+    case 'cli_version':
+      return t('chat.error.cli_version')
+    case 'network':
+      return t('chat.error.network')
+    case 'max_turns':
+      return t('chat.error.max_turns')
+    default:
+      return t('chat.error.unknown')
+  }
+}
+
 function itemKey(item: Item): string {
   return item.kind === 'tool' ? `${item.id}:${item.toolUseId}` : item.id
 }
 
-// Assistant text is rendered as plain text on purpose: no Markdown, no anchors, no images.
-// A link found in model output is inert; the only clickable thing is a link card from Whale.
+// Assistant text is Markdown rendered by SafeMarkdown: links become text, images their alt text,
+// raw HTML is dropped. The only clickable thing in a conversation is a link card from Whale.
 function ItemView({
   item,
   onDecide,
@@ -247,7 +287,7 @@ function ItemView({
     case 'text':
       return (
         <article className={`item assistant${item.streaming ? ' streaming' : ''}`}>
-          <p>{item.text}</p>
+          <SafeMarkdown text={item.text} />
         </article>
       )
     case 'tool':

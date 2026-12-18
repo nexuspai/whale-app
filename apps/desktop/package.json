@@ -4,16 +4,17 @@
   "private": true,
   "description": "Whale desktop app (Electron shell)",
   "license": "AGPL-3.0-only",
+  "author": "Whale contributors",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node scripts/build-core.mjs && electron-vite dev",
     "build": "electron-vite build && node scripts/build-core.mjs",
     "start": "electron .",
-    "smoke": "electron . --smoke"
+    "smoke": "electron . --smoke",
+    "package": "corepack pnpm build && electron-builder --mac --arm64 --config electron-builder.config.cjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.346",
-    "electron": "45.7.0"
+    "@anthropic-ai/claude-agent-sdk": "0.3.346"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
@@ -21,11 +22,16 @@
     "@vitejs/plugin-react": "6.3.1",
     "@whale/contracts": "workspace:*",
     "@whale/core": "workspace:*",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.1",
     "electron-vite": "6.0.0",
     "i18next": "27.2.12",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
     "vite": "8.4.2"
-  }
+  },
+  "productName": "Whale"
 }

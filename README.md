@@ -32,6 +32,15 @@ WHALE_SMOKE_CHAT=1 corepack pnpm --filter @whale/desktop smoke   # also runs one
 | `packages/core`      | Core runtime, a pure Node process started by the app over a message port |
 | `packages/contracts` | Schemas shared by both: RPC methods, events, market data, link rules     |
 
+## Status (M1)
+
+M1 is a link-only MVP: it analyses Polymarket with your own Claude Code and opens a Polymarket page for you to trade on. It holds no keys and places no orders.
+
+- Packaging: `corepack pnpm --filter @whale/desktop package` builds an arm64 dmg and zip into `apps/desktop/dist`. Without Apple Developer ID credentials in the environment the build is ad-hoc signed and only meant for local testing.
+- Known limits: single conversation, English only, macOS arm64 only, no Markdown streaming cursor, no auto-update.
+
+Whale is a tool, not investment advice. Prediction markets can lose your whole stake; you are responsible for your own trades and for following the rules of any platform you use.
+
 ## License
 
 AGPL-3.0-only, except `packages/contracts`, which is Apache-2.0.

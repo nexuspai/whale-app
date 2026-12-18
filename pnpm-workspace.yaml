@@ -20,3 +20,6 @@ ignoredOptionalDependencies:
 allowBuilds:
   electron: true
   esbuild: true
+  # electron-builder's own tooling; no install scripts needed beyond these.
+  dmg-license: false
+  electron-winstaller: false

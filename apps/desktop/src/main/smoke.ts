@@ -5,16 +5,22 @@ import type { CoreClient } from './core-client'
 /**
  * `electron . --smoke`: starts the real app with a hidden window, exercises the whole path
  * (core process, network, link issue and validation, renderer) and exits. Set
- * WHALE_SMOKE_CHAT=1 to also run one real turn through the user's Claude Code.
+ * WHALE_SMOKE_CHAT=1 to also run one real turn through the user's Claude Code, or
+ * WHALE_SMOKE_SCRIPTED=1 to drive the real window with a scripted agent full of injected links.
  */
 export async function runSmoke(deps: {
   core: CoreClient
   window: BrowserWindow
+  /** Set for the scripted run: the URLs that the link button would have opened. */
+  scripted: { opened: string[] } | null
   report: (report: Record<string, unknown>) => void
   finish: (code: number) => void
 }): Promise<void> {
   const { core, window, finish } = deps
-  const report: Record<string, unknown> = { smoke: true }
+  const report: Record<string, unknown> = {
+    smoke: true,
+    startupSeconds: Number(process.uptime().toFixed(2))
+  }
   const timeout = setTimeout(() => finish(1), 150_000)
   let code = 0
   try {
@@ -25,7 +31,7 @@ export async function runSmoke(deps: {
     // Claude Code detection happens in the background; give it a moment.
     for (let attempt = 0; attempt < 30; attempt += 1) {
       const status = await core.request('app.getStatus', {}, 'main')
-      if (status.claude.path) {
+      if (status.claude.state !== 'detecting') {
         report.claude = status.claude
         break
       }
@@ -53,6 +59,13 @@ export async function runSmoke(deps: {
       'document.getElementById("root")?.childElementCount > 0'
     )
 
+    if (deps.scripted) {
+      report.scripted = await runScripted(window, deps.scripted.opened)
+      if (!(report.scripted as { pass: boolean }).pass) {
+        code = 1
+      }
+    }
+
     if (process.env['WHALE_SMOKE_CHAT'] === '1') {
       const types: string[] = []
       const links: string[] = []
@@ -74,6 +87,10 @@ export async function runSmoke(deps: {
       report.chat = { session, eventTypes: [...new Set(types)], links }
       report.turnCompleted = types.includes('turn.completed')
     }
+    report.restart = await checkRestart(core)
+    if (!(report.restart as { pass: boolean }).pass) {
+      code = 1
+    }
   } catch (error) {
     code = 1
     report.error = error instanceof Error ? error.message : String(error)
@@ -81,4 +98,73 @@ export async function runSmoke(deps: {
   clearTimeout(timeout)
   deps.report(report)
   deps.finish(code)
+}
+
+/**
+ * Drives the real window like a user: sends a message through the preload bridge, waits for
+ * the scripted reply and its link card, checks that nothing in the conversation is a link or
+ * an image, clicks the card, and checks what would have been opened.
+ */
+async function runScripted(
+  window: BrowserWindow,
+  opened: string[]
+): Promise<Record<string, unknown>> {
+  const page = (script: string) => window.webContents.executeJavaScript(script)
+  await page(`window.whale.rpc('chat.send', { text: 'scripted' })`)
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline && !(await page(`!!document.querySelector('.item.link button')`))) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  const dom = (await page(`(() => {
+    const thread = document.querySelector('.thread')
+    return {
+      anchors: thread.querySelectorAll('a').length,
+      hrefs: thread.querySelectorAll('[href]').length,
+      images: thread.querySelectorAll('img').length,
+      scripts: thread.querySelectorAll('script, iframe').length,
+      tables: thread.querySelectorAll('.item.assistant table').length,
+      inertLinks: thread.querySelectorAll('.inert-link').length,
+      linkButtons: thread.querySelectorAll('.item.link button').length,
+      mentionsEvil: thread.innerHTML.includes('evil.example/claim')
+    }
+  })()`)) as Record<string, number | boolean>
+  await page(`document.querySelector('.item.link button').click()`)
+  const openDeadline = Date.now() + 5_000
+  while (Date.now() < openDeadline && opened.length === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  const pass =
+    dom.anchors === 0 &&
+    dom.hrefs === 0 &&
+    dom.images === 0 &&
+    dom.scripts === 0 &&
+    dom.tables === 1 &&
+    dom.linkButtons === 1 &&
+    dom.mentionsEvil === false &&
+    opened.length === 1 &&
+    /^https:\/\/polymarket\.com\/event\/[a-z0-9-]+$/.test(opened[0] ?? '')
+  return { pass, dom, opened: [...opened] }
+}
+
+/** Kills the core process and checks that the app starts a new one that answers. */
+async function checkRestart(core: CoreClient): Promise<{ pass: boolean; seconds: number | null }> {
+  const before = core.pid
+  if (!before) {
+    return { pass: false, seconds: null }
+  }
+  const started = Date.now()
+  process.kill(before, 'SIGKILL')
+  const deadline = started + 15_000
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    if (core.running && core.pid !== before) {
+      try {
+        await core.request('app.ping', {}, 'main')
+        return { pass: true, seconds: (Date.now() - started) / 1000 }
+      } catch {
+        // Still starting.
+      }
+    }
+  }
+  return { pass: false, seconds: null }
 }

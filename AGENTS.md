@@ -22,8 +22,10 @@ Do not start the app in a visible window to check your work. Use the smoke run, 
 
 ## Invariants
 
-- **Links.** The app opens a browser only for a Polymarket event URL that Whale built itself from an event slug returned by Polymarket's API. `openExternal` is called in exactly one place (`apps/desktop/src/main/window.ts`). The renderer passes link ids, never URLs. Assistant text is plain text: no anchors, no images.
+- **Links.** The app opens a browser only for a Polymarket event URL that Whale built itself from an event slug returned by Polymarket's API. `openExternal` is called in exactly one place (`apps/desktop/src/main/window.ts`). The renderer passes link ids, never URLs. Assistant text goes through `SafeMarkdown`: links become their text, images their alt text, raw HTML is dropped; `markdown.test.tsx` proves no anchor or image can come out of it. Never add another link or image source to the renderer (the onboarding install address is plain text for this reason).
 - **No keys, no orders** in M1. Nothing signs, moves money, or submits an order.
+- **Journal is the transcript.** Core appends every journal event to `sessions.db` before it reaches the UI (`ChatService.publish`); the renderer only projects what core sends, including user messages. Anything that emits conversation events outside the runner must go through `ChatService.publishEvent`.
+- **Error kinds, not raw errors.** A failed turn reports a `TurnError` kind (`errors.ts`); the UI owns the wording. Raw SDK or exception text never reaches the interface.
 - **RPC is deny-by-default.** A method exists only if it is in `RPC_METHODS` in `packages/contracts`, and only for the caller scopes listed there. Never bypass the dispatcher.
 - **No proxy or VPN setting anywhere.** The app follows the operating system's network configuration and nothing else.
 - **The user's own CLI.** Whale never bundles or downloads Claude Code. Transport flags and the executable path belong to Whale; user-supplied arguments never override them.

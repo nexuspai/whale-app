@@ -69,6 +69,11 @@ export class CoreClient {
     this.child = null
   }
 
+  /** The core process id, for diagnostics such as the smoke run's crash check. */
+  get pid(): number | undefined {
+    return this.child?.pid
+  }
+
   get running(): boolean {
     return this.child !== null
   }

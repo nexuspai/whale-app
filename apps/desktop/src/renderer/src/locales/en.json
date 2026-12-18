@@ -18,7 +18,7 @@
       "detecting": "Looking for Claude Code…",
       "found": "Claude Code {{version}}",
       "foundNoVersion": "Claude Code",
-      "missing": "Claude Code not found. Install it and restart Whale."
+      "missing": "Claude Code not found"
     },
     "settings": {
       "label": "Claude Code settings",
@@ -35,7 +35,26 @@
     "approved": "Allowed",
     "denied": "Denied",
     "toolResult": "Result",
-    "turnFailed": "That turn failed. Please try again.",
-    "requestFailed": "The request failed."
+    "requestFailed": "The request failed.",
+    "error": {
+      "auth": "Claude Code is not signed in. Open Terminal, run claude and sign in, then try again.",
+      "cli_version": "Your Claude Code is too old for Whale. Update it (run claude update in Terminal) and restart Whale.",
+      "network": "Claude Code could not reach its service. Check your connection and try again.",
+      "max_turns": "Claude stopped after too many steps. Ask a narrower question.",
+      "unknown": "That turn failed. Please try again."
+    }
+  },
+  "onboarding": {
+    "title": "Whale uses your own Claude Code",
+    "body": "Whale runs your analysis through the Claude Code already installed on this Mac, with your own subscription. It could not find it.",
+    "stepInstall": "Install Claude Code from claude.ai/download.",
+    "stepLogin": "Open Terminal, run claude once and sign in.",
+    "stepRetry": "Come back here and check again.",
+    "retry": "Check again",
+    "pathLabel": "Or tell Whale where it is",
+    "pathPlaceholder": "/Users/you/.local/bin/claude",
+    "usePath": "Use this path",
+    "pathMissing": "No Claude Code at that path. Check it and try again.",
+    "searchAgain": "Search automatically"
   }
 }
