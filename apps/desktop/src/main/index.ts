@@ -1,4 +1,4 @@
-import { app, BrowserWindow, session } from 'electron'
+import { app, BrowserWindow, powerSaveBlocker, session } from 'electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +25,9 @@ export const smokeOpened: string[] = []
 if (SMOKE) {
   // Keep smoke runs away from the user's own data: a fresh profile every time.
   app.setPath('userData', mkdtempSync(join(tmpdir(), 'whale-smoke-')))
+  // The smoke window is never shown, so AppKit would treat the app as idle and terminate it
+  // after a few seconds while the run waits for something. Keep it alive for the run.
+  powerSaveBlocker.start('prevent-app-suspension')
 }
 // Five quick crashes in a row and Whale stops trying; a core that stays up a minute resets that.
 const restartPolicy = new RestartPolicy({ maxRestarts: 5, delayMs: 1_000, healthyAfterMs: 60_000 })
@@ -106,6 +109,11 @@ function coreEnv(proxyEnv: Record<string, string>): Record<string, string | unde
   delete env['WHALE_SCRIPTED_AGENT']
   if (SCRIPTED_SMOKE) {
     env['WHALE_SCRIPTED_AGENT'] = '1'
+    // Two calls the real window has to approve in order; the first is denied, the second allowed.
+    env['WHALE_SCRIPTED_APPROVALS'] = JSON.stringify([
+      { toolName: 'Bash', input: { command: 'rm -rf ./build', cwd: '/tmp/project' } },
+      { toolName: 'WebFetch', input: { url: 'https://example.com/chart', prompt: 'summarise' } }
+    ])
   }
   return env
 }

@@ -101,20 +101,52 @@ export async function runSmoke(deps: {
 }
 
 /**
- * Drives the real window like a user: sends a message through the preload bridge, waits for
- * the scripted reply and its link card, checks that nothing in the conversation is a link or
- * an image, clicks the card, and checks what would have been opened.
+ * Drives the real window like a user: sends a message through the preload bridge, answers the
+ * two approval cards (deny the first, allow the second), waits for the scripted reply and its
+ * link card, checks that nothing in the conversation is a link or an image, clicks the card,
+ * and checks what would have been opened.
  */
 async function runScripted(
   window: BrowserWindow,
   opened: string[]
 ): Promise<Record<string, unknown>> {
   const page = (script: string) => window.webContents.executeJavaScript(script)
-  await page(`window.whale.rpc('chat.send', { text: 'scripted' })`)
-  const deadline = Date.now() + 20_000
-  while (Date.now() < deadline && !(await page(`!!document.querySelector('.item.link button')`))) {
-    await new Promise((resolve) => setTimeout(resolve, 200))
+  const waitFor = async (condition: string, ms = 20_000) => {
+    const deadline = Date.now() + ms
+    while (Date.now() < deadline) {
+      if (await page(condition)) {
+        return true
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    return false
   }
+  // Kick the turn off without waiting: chat.send resolves when the whole turn is over, and the
+  // turn cannot finish until the approval cards below are answered.
+  await page(`(window.whale.rpc('chat.send', { text: 'scripted' }), true)`)
+
+  // One card is shown at a time: answer it, then the next appears.
+  const firstCard = `document.querySelectorAll('.item.approval[data-decision="pending"]').length === 1`
+  await waitFor(firstCard)
+  const firstSummary = (await page(
+    `document.querySelector('.item.approval pre').textContent`
+  )) as string
+  // Buttons in a card are Allow, then Deny. Deny the first call: the deny button is the second.
+  await page(
+    `document.querySelectorAll('.item.approval[data-decision="pending"] button')[1].click()`
+  )
+  await waitFor(`document.querySelectorAll('.item.approval[data-decision="deny"]').length === 1`)
+  await waitFor(`document.querySelectorAll('.item.approval[data-decision="pending"]').length === 1`)
+  const secondSummary = (await page(
+    `document.querySelector('.item.approval[data-decision="pending"] pre').textContent`
+  )) as string
+  // Allow the second call: the allow button is the first.
+  await page(
+    `document.querySelectorAll('.item.approval[data-decision="pending"] button')[0].click()`
+  )
+  await waitFor(`document.querySelectorAll('.item.approval[data-decision="allow"]').length === 1`)
+
+  await waitFor(`!!document.querySelector('.item.link button')`)
   const dom = (await page(`(() => {
     const thread = document.querySelector('.thread')
     return {
@@ -125,15 +157,24 @@ async function runScripted(
       tables: thread.querySelectorAll('.item.assistant table').length,
       inertLinks: thread.querySelectorAll('.inert-link').length,
       linkButtons: thread.querySelectorAll('.item.link button').length,
-      mentionsEvil: thread.innerHTML.includes('evil.example/claim')
+      mentionsEvil: thread.innerHTML.includes('evil.example/claim'),
+      decisions: [...thread.querySelectorAll('.item.approval')].map((c) => c.dataset.decision),
+      notedDeny: thread.textContent.includes('Denied: Bash'),
+      notedAllow: thread.textContent.includes('Allowed: WebFetch')
     }
-  })()`)) as Record<string, number | boolean>
+  })()`)) as Record<string, number | boolean | (string | undefined)[]>
   await page(`document.querySelector('.item.link button').click()`)
   const openDeadline = Date.now() + 5_000
   while (Date.now() < openDeadline && opened.length === 0) {
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
+  const approvals =
+    firstSummary.includes('rm -rf ./build') &&
+    firstSummary.includes('/tmp/project') &&
+    secondSummary.includes('https://example.com/chart') &&
+    JSON.stringify(dom.decisions) === JSON.stringify(['deny', 'allow'])
   const pass =
+    approvals &&
     dom.anchors === 0 &&
     dom.hrefs === 0 &&
     dom.images === 0 &&
@@ -141,12 +182,13 @@ async function runScripted(
     dom.tables === 1 &&
     dom.linkButtons === 1 &&
     dom.mentionsEvil === false &&
+    dom.notedDeny === true &&
+    dom.notedAllow === true &&
     opened.length === 1 &&
     /^https:\/\/polymarket\.com\/event\/[a-z0-9-]+$/.test(opened[0] ?? '')
-  return { pass, dom, opened: [...opened] }
+  return { pass, approvals, firstSummary, secondSummary, dom, opened: [...opened] }
 }
 
-/** Kills the core process and checks that the app starts a new one that answers. */
 async function checkRestart(core: CoreClient): Promise<{ pass: boolean; seconds: number | null }> {
   const before = core.pid
   if (!before) {

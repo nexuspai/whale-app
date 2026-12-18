@@ -44,6 +44,7 @@ const core = createCore({
   journalFile: join(dataDir, 'sessions.db'),
   // Set by the desktop app for its unpackaged smoke run only.
   scriptedAgent: process.env.WHALE_SCRIPTED_AGENT === '1',
+  scriptedApprovals: scriptedSteps(),
   detectCli: (chosenPath) =>
     createCliDetector({ env: () => process.env, shellPath, override: () => chosenPath })()
 })
@@ -51,3 +52,28 @@ core.attach(port)
 log.info('core', 'started', { pid: process.pid, node: process.version, dataDir })
 
 void core.detectCli()
+
+/** Requested tool calls the scripted stand-in waits for approval on, from WHALE_SCRIPTED_APPROVALS. */
+function scriptedSteps(): { toolName: string; input: Record<string, unknown> }[] {
+  const raw = process.env.WHALE_SCRIPTED_APPROVALS
+  if (!raw) {
+    return []
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+    return parsed.flatMap((item) => {
+      const step = item as { toolName?: unknown; input?: unknown }
+      return typeof step.toolName === 'string' &&
+        typeof step.input === 'object' &&
+        step.input !== null
+        ? [{ toolName: step.toolName, input: step.input as Record<string, unknown> }]
+        : []
+    })
+  } catch {
+    log.warn('core', 'ignoring WHALE_SCRIPTED_APPROVALS that is not JSON')
+    return []
+  }
+}

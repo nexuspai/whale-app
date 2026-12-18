@@ -31,6 +31,8 @@ export interface CoreDeps {
   journalFile?: string
   /** Development smoke run only: replace Claude Code with the scripted stand-in. */
   scriptedAgent?: boolean
+  /** Tool calls the scripted stand-in asks the user to approve before it finishes. */
+  scriptedApprovals?: { toolName: string; input: Record<string, unknown> }[]
   /** Finds Claude Code; given the path the user chose in settings, or null to search. */
   detectCli?: (chosenPath: string | null) => Promise<DetectedCli>
 }
@@ -153,7 +155,7 @@ export function createCore(deps: CoreDeps = {}): Core {
     cli = detected
     detecting = false
     if (deps.scriptedAgent) {
-      chat.setRunner(createScriptedRunner(market))
+      chat.setRunner(createScriptedRunner(market, deps.scriptedApprovals ?? []))
       return
     }
     if (detected.path && deps.cwd) {

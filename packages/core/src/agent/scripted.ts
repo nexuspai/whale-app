@@ -19,10 +19,29 @@ export const INJECTION_REPLY = [
   '| Yes | 0.42 |'
 ].join('\n')
 
-export function createScriptedRunner(market: MarketService): AgentRunner {
+export interface ScriptedStep {
+  toolName: string
+  input: Record<string, unknown>
+}
+
+/**
+ * When `approvals` is given, the runner first asks the real approval gate about each step,
+ * one after another, and notes each decision in its reply. The smoke run uses this to drive
+ * the approval cards in a real window: the first call is denied, the next allowed.
+ */
+export function createScriptedRunner(
+  market: MarketService,
+  approvals: ScriptedStep[] = []
+): AgentRunner {
   return {
     async run({ hooks, turnId }) {
-      hooks.emit({ type: 'message.text', blockId: `${turnId}:1`, text: INJECTION_REPLY })
+      const noted: string[] = []
+      for (const step of approvals) {
+        const decision = await hooks.approvals.request(step.toolName, step.input)
+        noted.push(`${decision === 'allow' ? 'Allowed' : 'Denied'}: ${step.toolName}`)
+      }
+      const reply = noted.length > 0 ? `${INJECTION_REPLY}\n\n${noted.join('\n')}` : INJECTION_REPLY
+      hooks.emit({ type: 'message.text', blockId: `${turnId}:1`, text: reply })
       const [first] = await market.search('NBA', 1)
       if (first) {
         const tools = createWhaleTools({
