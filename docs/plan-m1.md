@@ -41,9 +41,10 @@
 | `packages/core` | 纯 Node：RPC 分发（默认拒绝）、消息端口、链接登记、Polymarket 只读行情、三个内置工具、工具调用审批、Claude Code 会话 |
 | `apps/desktop` | Electron：主进程、preload 桥、React 界面、无窗口冒烟测试 |
 | 设置 | `claudeConfig`（`harness` 默认 / `isolated`），界面顶栏可切换，保存在 `settings.json` |
+| 已签发的链接 | `links.json`：conditionId、事件 slug、标题。重启后恢复出来的链接卡片还能点开；不存 URL，打开时由应用按 slug 重新拼 |
 | 工具链 | pnpm 11.29.1、TypeScript 7、oxlint、oxfmt、vitest、i18next + react-i18next；CI 跑 lint、格式、类型、测试 |
 
-`pnpm check` 全绿：26 个测试文件，314 个测试。无窗口的冒烟测试在本机通过，包括用本机真实的 Claude Code（2.2.0）跑一轮对话：流式输出、调用内置工具、出现链接卡片。
+`pnpm check` 全绿：27 个测试文件，324 个测试。无窗口的冒烟测试在本机通过，包括用本机真实的 Claude Code（2.2.0）跑一轮对话：流式输出、调用内置工具、出现链接卡片。
 
 ## 3. 剩下的阶段
 

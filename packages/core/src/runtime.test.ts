@@ -359,6 +359,29 @@ describe('session journal and resume', () => {
     }
   })
 
+  it('resolves a link issued by the previous process, so a restored card still opens', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'whale-runtime-links-'))
+    try {
+      const linksFile = join(dir, 'links.json')
+      const first = connect(createCore({ fetch: fetchWith(fixtures), linksFile }))
+      const issued = (await first.call('1', 'market.link', { conditionId: FIRST }, 'main')) as {
+        linkId: string
+        url: string
+      }
+      first.close()
+
+      const second = connect(createCore({ fetch: fetchWith(fixtures), linksFile }))
+      expect(
+        await second.call('2', 'market.resolveLink', { linkId: issued.linkId }, 'main')
+      ).toEqual(issued)
+      await expect(
+        second.call('3', 'market.resolveLink', { linkId: 'lnk_0' }, 'main')
+      ).rejects.toMatchObject({ code: 'not_found' })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('continues the same Claude Code session after a restart', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'whale-runtime-resume-'))
     try {

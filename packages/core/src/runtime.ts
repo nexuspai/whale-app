@@ -3,6 +3,7 @@ import type { RpcHandlers } from './rpc/dispatcher'
 import { createDispatcher, RpcFailure, type Dispatcher } from './rpc/dispatcher'
 import { attachPort, portEmitter, type Emitter, type Port } from './transport'
 import { LinkRegistry } from './links/registry'
+import { createLinkStore } from './links/store'
 import { MarketService } from './markets/service'
 import { MarketDataError } from './markets/types'
 import { PolymarketClient } from './markets/polymarket/client'
@@ -29,6 +30,8 @@ export interface CoreDeps {
   settingsFile?: string
   /** Where the session journal is saved. ':memory:' or omitted keeps it for this process only. */
   journalFile?: string
+  /** Where issued links are saved, so a card in a restored conversation still opens. */
+  linksFile?: string
   /** Development smoke run only: replace Claude Code with the scripted stand-in. */
   scriptedAgent?: boolean
   /** Tool calls the scripted stand-in asks the user to approve before it finishes. */
@@ -62,7 +65,9 @@ async function fromPolymarket<T>(operation: () => Promise<T>): Promise<T> {
 
 /** Wires core together. Every request goes through one dispatcher, and events leave through one emitter. */
 export function createCore(deps: CoreDeps = {}): Core {
-  const links = new LinkRegistry()
+  const linkStore = createLinkStore(deps.linksFile ?? null)
+  const links = new LinkRegistry((issued) => linkStore.save(issued))
+  links.restore(linkStore.load())
   const market = new MarketService(new PolymarketClient(deps.fetch ?? fetch), links, deps.now)
   const approvals = new ApprovalGate()
   const settings = createSettingsStore(deps.settingsFile ?? null)

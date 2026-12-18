@@ -42,6 +42,7 @@ const core = createCore({
   cwd: workspaceDir,
   settingsFile: join(dataDir, 'settings.json'),
   journalFile: join(dataDir, 'sessions.db'),
+  linksFile: join(dataDir, 'links.json'),
   // Set by the desktop app for its unpackaged smoke run only.
   scriptedAgent: process.env.WHALE_SCRIPTED_AGENT === '1',
   scriptedApprovals: scriptedSteps(),
