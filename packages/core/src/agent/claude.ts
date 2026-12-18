@@ -55,6 +55,56 @@ function refused(signal: AbortSignal): Promise<ApprovalDecision> {
   })
 }
 
+/** Variables that must never reach the CLI: they would change how Node or Electron starts. */
+const BLOCKED_ENV = ['NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_NO_ATTACH_CONSOLE']
+const BLOCKED_ENV_PREFIXES = ['WHALE_']
+
+export function childEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined || BLOCKED_ENV.includes(key)) {
+      continue
+    }
+    if (BLOCKED_ENV_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+      continue
+    }
+    result[key] = value
+  }
+  return result
+}
+
+/**
+ * Everything about how the CLI is started, in one pure function. Whale owns every field: the
+ * executable, the working directory, the permission mode and the settings sources. M1 has no
+ * user-supplied CLI arguments, so nothing can override them.
+ */
+export function buildLaunchOptions(input: {
+  cliPath: string
+  cwd: string
+  resumeSessionId: string | null
+  claudeConfig: ClaudeConfig
+  env: NodeJS.ProcessEnv
+}) {
+  return {
+    cwd: input.cwd,
+    pathToClaudeCodeExecutable: input.cliPath,
+    env: childEnv(input.env),
+    resume: input.resumeSessionId ?? undefined,
+    // 'default' asks for everything that has no rule yet, so a user setting such as an automatic
+    // mode never turns Whale's approval cards off. Allow rules from the user's own Claude Code
+    // settings still apply when those settings are loaded (harness mode), exactly as in Claude Code.
+    permissionMode: 'default' as const,
+    settingSources: settingSourcesFor(input.claudeConfig),
+    includePartialMessages: true,
+    maxTurns: MAX_TURNS,
+    systemPrompt: {
+      type: 'preset' as const,
+      preset: 'claude_code' as const,
+      append: WHALE_GUIDANCE
+    }
+  }
+}
+
 /**
  * Runs each turn as one `query()` against the user's own Claude Code, resuming the same CLI
  * session between turns. Whale decides the executable, the working directory, the permission
@@ -113,20 +163,15 @@ export function createClaudeRunner(deps: {
         const messages = query({
           prompt: text,
           options: {
-            cwd: deps.cwd,
-            pathToClaudeCodeExecutable: deps.cliPath,
-            resume: resumeSessionId ?? undefined,
+            ...buildLaunchOptions({
+              cliPath: deps.cliPath,
+              cwd: deps.cwd,
+              resumeSessionId,
+              claudeConfig: deps.claudeConfig(),
+              env: process.env
+            }),
             mcpServers,
             canUseTool,
-            // 'default' asks for everything that has no rule yet, so a user setting such as an
-            // automatic mode never turns Whale's approval cards off. Allow rules from the user's
-            // own Claude Code settings still apply when those settings are loaded (harness mode),
-            // exactly as they do in Claude Code itself.
-            permissionMode: 'default',
-            settingSources: settingSourcesFor(deps.claudeConfig()),
-            includePartialMessages: true,
-            maxTurns: MAX_TURNS,
-            systemPrompt: { type: 'preset', preset: 'claude_code', append: WHALE_GUIDANCE },
             abortController: controller
           }
         })

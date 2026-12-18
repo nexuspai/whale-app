@@ -115,3 +115,24 @@ describe('createTurnProjector', () => {
     expect(outcome).toEqual({ sessionId: null, costUsd: null, isError: false })
   })
 })
+
+describe('createTurnProjector failures', () => {
+  it('keeps what the SDK said about a failed turn', () => {
+    const { outcome } = record([
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        session_id: 's',
+        total_cost_usd: 0,
+        errors: ['boom'],
+        startup_failure_reason: 'cli_version_too_old'
+      }
+    ])
+    expect(outcome.failure).toEqual({
+      subtype: 'error_during_execution',
+      startupFailureReason: 'cli_version_too_old',
+      text: 'boom'
+    })
+  })
+})

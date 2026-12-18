@@ -77,7 +77,12 @@ describe('ChatService.send', () => {
     const { events, chat } = harness(runner)
     expect(await chat.send('hi')).toEqual({ sessionId: '' })
     expect(events.at(-3)).toEqual({ type: 'session.status', status: 'error' })
-    expect(events.at(-2)).toEqual({ type: 'turn.completed', costUsd: null, isError: true })
+    expect(events.at(-2)).toEqual({
+      type: 'turn.completed',
+      costUsd: null,
+      isError: true,
+      error: 'unknown'
+    })
     // The turn is over, so the user can try again.
     expect(events.at(-1)).toEqual({ type: 'session.status', status: 'idle' })
     expect(JSON.stringify(events)).not.toContain('secret internal detail')
@@ -106,5 +111,86 @@ describe('ChatService.send', () => {
     // An interrupted turn is not an error, and no 'idle' status follows an abort.
     expect(events.at(-1)).toEqual({ type: 'turn.completed', costUsd: null, isError: false })
     expect(chat.interrupt()).toBe(false)
+  })
+})
+
+describe('ChatService failures', () => {
+  const ok = { sessionId: 'cli-new', costUsd: 0.01, isError: false }
+
+  it('starts a new Claude Code session when the one to resume is gone', async () => {
+    const seen: (string | null)[] = []
+    const remembered: (string | null)[] = []
+    let first = true
+    const runner: AgentRunner = {
+      run: async ({ resumeSessionId }) => {
+        seen.push(resumeSessionId)
+        if (first) {
+          first = false
+          return {
+            sessionId: null,
+            costUsd: 0,
+            isError: true,
+            failure: {
+              subtype: 'error_during_execution',
+              startupFailureReason: 'resume_target_not_found'
+            }
+          }
+        }
+        return ok
+      }
+    }
+    const events: SessionEvent[] = []
+    const chat = new ChatService({
+      runner,
+      emit: (event) => events.push(event),
+      approvals: new ApprovalGate(),
+      newTurnId: () => 't1',
+      session: {
+        resumeId: () => 'cli-old',
+        record: () => undefined,
+        setCliSessionId: (id) => remembered.push(id)
+      }
+    })
+    expect(await chat.send('hi')).toEqual({ sessionId: 'cli-new' })
+    expect(seen).toEqual(['cli-old', null])
+    expect(remembered).toEqual([null, 'cli-new'])
+    expect(events.find((event) => event.type === 'turn.completed')).toEqual({
+      type: 'turn.completed',
+      costUsd: 0.01,
+      isError: false
+    })
+  })
+
+  it('tells the UI why a turn failed', async () => {
+    const runner: AgentRunner = {
+      run: async () => ({
+        sessionId: 's',
+        costUsd: 0,
+        isError: true,
+        failure: { subtype: 'error_during_execution', text: 'Invalid API key · Please run /login' }
+      })
+    }
+    const { events, chat } = harness(runner)
+    await chat.send('hi')
+    expect(events.find((event) => event.type === 'turn.completed')).toEqual({
+      type: 'turn.completed',
+      costUsd: 0,
+      isError: true,
+      error: 'auth'
+    })
+  })
+
+  it('classifies a thrown error too', async () => {
+    const runner: AgentRunner = {
+      run: async () => {
+        throw new TypeError('fetch failed')
+      }
+    }
+    const { events, chat } = harness(runner)
+    await chat.send('hi')
+    expect(events.find((event) => event.type === 'turn.completed')).toMatchObject({
+      isError: true,
+      error: 'network'
+    })
   })
 })

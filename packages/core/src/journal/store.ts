@@ -17,7 +17,7 @@ export interface SessionJournal {
   ensureSession(id: string): SessionInfo
   /** Appends one event to the session. Events are never changed or removed afterwards. */
   append(sessionId: string, event: JournalEvent): void
-  setCliSessionId(sessionId: string, cliSessionId: string): void
+  setCliSessionId(sessionId: string, cliSessionId: string | null): void
   close(): void
 }
 

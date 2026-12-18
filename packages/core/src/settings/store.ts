@@ -1,11 +1,17 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { DEFAULT_SETTINGS, settingsSchema, type Settings } from '@whale/contracts'
+import {
+  DEFAULT_SETTINGS,
+  settingsSchema,
+  type Settings,
+  type SettingsPatch
+} from '@whale/contracts'
 import { log } from '../log'
 
 export interface SettingsStore {
   get(): Settings
-  update(settings: Settings): Settings
+  /** Applies a patch; fields that are left out keep their value. */
+  update(patch: SettingsPatch): Settings
 }
 
 /**
@@ -17,8 +23,8 @@ export function createSettingsStore(file: string | null): SettingsStore {
   let current = load()
   return {
     get: () => ({ ...current }),
-    update(settings) {
-      current = settingsSchema.parse(settings)
+    update(patch) {
+      current = settingsSchema.parse({ ...current, ...patch })
       if (file) {
         try {
           mkdirSync(dirname(file), { recursive: true })

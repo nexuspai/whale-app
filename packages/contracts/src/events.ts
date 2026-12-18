@@ -1,10 +1,26 @@
 import { z } from 'zod'
 
 export const approvalDecisionSchema = z.enum(['allow', 'deny'])
+
+/** Why a turn failed, in terms the UI can turn into an instruction for the user. */
+export const turnErrorSchema = z.enum(['auth', 'cli_version', 'network', 'max_turns', 'unknown'])
+export type TurnError = z.infer<typeof turnErrorSchema>
 export type ApprovalDecision = z.infer<typeof approvalDecisionSchema>
+
+/** Where Claude Code is. `detecting` until the first search has finished. */
+export const claudeStatusSchema = z
+  .object({
+    state: z.enum(['detecting', 'found', 'missing']),
+    path: z.string().nullable(),
+    version: z.string().nullable()
+  })
+  .strict()
+export type ClaudeStatus = z.infer<typeof claudeStatusSchema>
 
 /** Everything the core runtime pushes to the UI without being asked. */
 export const sessionEventSchema = z.discriminatedUnion('type', [
+  // Live only, not journaled: sent whenever Claude Code detection finishes.
+  z.object({ type: z.literal('claude.status'), claude: claudeStatusSchema }).strict(),
   z
     .object({ type: z.literal('session.status'), status: z.enum(['idle', 'running', 'error']) })
     .strict(),
@@ -57,7 +73,9 @@ export const sessionEventSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('turn.completed'),
       costUsd: z.number().nonnegative().nullable(),
-      isError: z.boolean()
+      isError: z.boolean(),
+      // Optional so journals written before it existed still load.
+      error: turnErrorSchema.optional()
     })
     .strict()
 ])
@@ -114,7 +132,9 @@ export const journalEventSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('turn.completed'),
       costUsd: z.number().nonnegative().nullable(),
-      isError: z.boolean()
+      isError: z.boolean(),
+      // Optional so journals written before it existed still load.
+      error: turnErrorSchema.optional()
     })
     .strict()
 ])

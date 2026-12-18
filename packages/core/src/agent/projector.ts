@@ -1,4 +1,5 @@
 import type { Emitter } from '../transport'
+import type { FailureReport } from './errors'
 
 /** The subset of an agent SDK message that Whale reads. Anything else is ignored. */
 interface SdkContent {
@@ -20,12 +21,17 @@ interface SdkMessage {
   event?: { type?: string; delta?: { type?: string; text?: string } }
   total_cost_usd?: number
   is_error?: boolean
+  result?: string
+  errors?: string[]
+  startup_failure_reason?: string
 }
 
 export interface TurnOutcome {
   sessionId: string | null
   costUsd: number | null
   isError: boolean
+  /** What the SDK said about a failed turn; null when the turn succeeded. */
+  failure?: FailureReport | null
 }
 
 const MAX_TOOL_RESULT_LENGTH = 1500
@@ -132,6 +138,13 @@ export function createTurnProjector(emit: Emitter, newBlockId: () => string) {
           outcome.costUsd =
             typeof message.total_cost_usd === 'number' ? message.total_cost_usd : null
           outcome.isError = message.is_error === true
+          if (outcome.isError) {
+            outcome.failure = {
+              subtype: message.subtype ?? null,
+              startupFailureReason: message.startup_failure_reason ?? null,
+              text: [message.result, ...(message.errors ?? [])].filter(Boolean).join('\n') || null
+            }
+          }
           return
         default:
           return

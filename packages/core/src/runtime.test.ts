@@ -114,10 +114,12 @@ describe('core over a real message channel', () => {
     expect(await peer.call('1', 'app.ping')).toEqual({ pong: true })
     expect(await peer.call('2', 'app.getStatus')).toEqual({
       coreVersion: '0.0.1',
-      claude: { path: null, version: null }
+      claude: { state: 'detecting', path: null, version: null }
     })
     core.setCli({ path: null, version: null })
-    expect(await peer.call('3', 'app.getStatus')).toMatchObject({ claude: { path: null } })
+    expect(await peer.call('3', 'app.getStatus')).toMatchObject({
+      claude: { state: 'missing', path: null }
+    })
   })
 
   it('refuses a request that arrives without a scope', async () => {
@@ -246,7 +248,10 @@ describe('core over a real message channel', () => {
 describe('settings over a real message channel', () => {
   it('defaults to the harness configuration', async () => {
     const peer = connect(createCore())
-    expect(await peer.call('1', 'settings.get')).toEqual({ claudeConfig: 'harness' })
+    expect(await peer.call('1', 'settings.get')).toEqual({
+      claudeConfig: 'harness',
+      claudePath: null
+    })
   })
 
   it('lets the window change it and keeps the change for the next start', async () => {
@@ -255,11 +260,18 @@ describe('settings over a real message channel', () => {
       const file = join(dir, 'settings.json')
       const peer = connect(createCore({ settingsFile: file }))
       expect(await peer.call('1', 'settings.update', { claudeConfig: 'isolated' })).toEqual({
-        claudeConfig: 'isolated'
+        claudeConfig: 'isolated',
+        claudePath: null
       })
-      expect(await peer.call('2', 'settings.get')).toEqual({ claudeConfig: 'isolated' })
+      expect(await peer.call('2', 'settings.get')).toEqual({
+        claudeConfig: 'isolated',
+        claudePath: null
+      })
       const restarted = connect(createCore({ settingsFile: file }))
-      expect(await restarted.call('3', 'settings.get')).toEqual({ claudeConfig: 'isolated' })
+      expect(await restarted.call('3', 'settings.get')).toEqual({
+        claudeConfig: 'isolated',
+        claudePath: null
+      })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -275,7 +287,10 @@ describe('settings over a real message channel', () => {
     await expect(
       peer.call('2', 'settings.update', { claudeConfig: 'isolated', proxy: 'x' })
     ).rejects.toMatchObject({ code: 'invalid_params' })
-    expect(await peer.call('3', 'settings.get')).toEqual({ claudeConfig: 'harness' })
+    expect(await peer.call('3', 'settings.get')).toEqual({
+      claudeConfig: 'harness',
+      claudePath: null
+    })
   })
 
   it('is not available to the main process for writing', async () => {
@@ -405,5 +420,69 @@ describe('session journal and resume', () => {
       'message.text',
       'turn.completed'
     ])
+  })
+})
+
+describe('approvals in the journal', () => {
+  it('records the request before the decision, both through the real approval gate', async () => {
+    const core = createCore({
+      runner: scripted(async ({ hooks }) => {
+        await hooks.approvals.request('Bash', { command: 'ls' })
+      })
+    })
+    const peer = connect(core)
+    const turn = peer.call('1', 'chat.send', { text: 'list files' })
+    await vi.waitFor(() =>
+      expect(peer.events.some((event) => event.type === 'approval.required')).toBe(true)
+    )
+    const request = peer.events.find((event) => event.type === 'approval.required') as {
+      approvalId: string
+    }
+    const before = (await peer.call('2', 'session.current')) as { events: SessionEvent[] }
+    expect(before.events.map((event) => event.type)).toEqual(['user.message', 'approval.required'])
+    await peer.call('3', 'approval.respond', { approvalId: request.approvalId, decision: 'allow' })
+    await turn
+    const after = (await peer.call('4', 'session.current')) as { events: SessionEvent[] }
+    expect(after.events.map((event) => event.type)).toEqual([
+      'user.message',
+      'approval.required',
+      'approval.resolved',
+      'turn.completed'
+    ])
+  })
+})
+
+describe('Claude Code detection', () => {
+  it('pushes the result to the UI and applies a path chosen in settings at once', async () => {
+    const asked: (string | null)[] = []
+    const core = createCore({
+      cwd: '/tmp',
+      detectCli: async (chosen) => {
+        asked.push(chosen)
+        return chosen ? { path: chosen, version: '2.2.0' } : { path: null, version: null }
+      }
+    })
+    const peer = connect(core)
+    await core.detectCli()
+    await vi.waitFor(() =>
+      expect(peer.events.at(-1)).toEqual({
+        type: 'claude.status',
+        claude: { state: 'missing', path: null, version: null }
+      })
+    )
+    await peer.call('1', 'settings.update', { claudePath: '/opt/claude' })
+    expect(asked).toEqual([null, '/opt/claude'])
+    expect(await peer.call('2', 'app.getStatus')).toMatchObject({
+      claude: { state: 'found', path: '/opt/claude', version: '2.2.0' }
+    })
+    await peer.call('3', 'settings.update', { claudeConfig: 'isolated' })
+    expect(asked).toHaveLength(2)
+  })
+
+  it('does not journal detection results', async () => {
+    const core = createCore({ detectCli: async () => ({ path: null, version: null }) })
+    const peer = connect(core)
+    await core.detectCli()
+    expect(await peer.call('1', 'session.current')).toEqual({ session: null, events: [] })
   })
 })

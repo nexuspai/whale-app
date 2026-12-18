@@ -57,8 +57,15 @@ export async function readCliVersion(path: string): Promise<string | null> {
 export function createCliDetector(deps: {
   env: () => NodeJS.ProcessEnv
   shellPath: () => Promise<string[]>
+  /** A path the user chose in settings. When set, it is the only place Whale looks. */
+  override?: () => string | null
 }) {
   return async (): Promise<DetectedCli> => {
+    const chosen = deps.override?.() ?? null
+    if (chosen) {
+      const path = commandPath(chosen, undefined)
+      return { path: path ?? null, version: path ? await readCliVersion(path) : null }
+    }
     const env = deps.env()
     const extra = await deps.shellPath()
     const searchPath = [env.PATH ?? '', ...extra].filter(Boolean).join(delimiter)

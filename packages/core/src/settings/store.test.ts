@@ -18,27 +18,36 @@ afterEach(() => {
 
 describe('createSettingsStore', () => {
   it('starts from the defaults when there is no file', () => {
-    expect(createSettingsStore(filePath()).get()).toEqual({ claudeConfig: 'harness' })
+    expect(createSettingsStore(filePath()).get()).toEqual({
+      claudeConfig: 'harness',
+      claudePath: null
+    })
   })
 
   it('keeps the defaults with an invalid or unreadable file', () => {
     const file = filePath()
     const store = createSettingsStore(file)
-    store.update({ claudeConfig: 'isolated' })
-    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'isolated' })
+    store.update({ claudeConfig: 'isolated', claudePath: null })
+    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'isolated', claudePath: null })
     writeFileSync(file, '{not json')
-    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'harness' })
+    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'harness', claudePath: null })
     writeFileSync(file, JSON.stringify({ claudeConfig: 'isolated', extra: true }))
-    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'harness' })
+    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'harness', claudePath: null })
   })
 
   it('writes a private file and reads the change back on the next start', () => {
     const file = filePath()
     const store = createSettingsStore(file)
-    expect(store.update({ claudeConfig: 'isolated' })).toEqual({ claudeConfig: 'isolated' })
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ claudeConfig: 'isolated' })
+    expect(store.update({ claudeConfig: 'isolated' })).toEqual({
+      claudeConfig: 'isolated',
+      claudePath: null
+    })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      claudeConfig: 'isolated',
+      claudePath: null
+    })
     expect(statSync(file).mode & 0o777).toBe(0o600)
-    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'isolated' })
+    expect(createSettingsStore(file).get()).toEqual({ claudeConfig: 'isolated', claudePath: null })
   })
 
   it('returns copies, so a caller cannot change the stored value', () => {
@@ -50,7 +59,31 @@ describe('createSettingsStore', () => {
 
   it('works without a file (tests and in-memory use)', () => {
     const store = createSettingsStore(null)
-    expect(store.update({ claudeConfig: 'isolated' })).toEqual({ claudeConfig: 'isolated' })
-    expect(store.get()).toEqual({ claudeConfig: 'isolated' })
+    expect(store.update({ claudeConfig: 'isolated' })).toEqual({
+      claudeConfig: 'isolated',
+      claudePath: null
+    })
+    expect(store.get()).toEqual({ claudeConfig: 'isolated', claudePath: null })
+  })
+})
+
+describe('settings patches', () => {
+  it('keeps the fields a patch leaves out', () => {
+    const store = createSettingsStore(filePath())
+    store.update({ claudePath: '/opt/claude' })
+    expect(store.update({ claudeConfig: 'isolated' })).toEqual({
+      claudeConfig: 'isolated',
+      claudePath: '/opt/claude'
+    })
+    expect(store.update({ claudePath: null })).toEqual({
+      claudeConfig: 'isolated',
+      claudePath: null
+    })
+  })
+
+  it('refuses a relative path', () => {
+    const store = createSettingsStore(filePath())
+    expect(() => store.update({ claudePath: 'bin/claude' })).toThrow()
+    expect(store.get().claudePath).toBeNull()
   })
 })

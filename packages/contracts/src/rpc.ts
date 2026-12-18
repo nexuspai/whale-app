@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { approvalDecisionSchema, journalEventSchema } from './events'
+import { approvalDecisionSchema, claudeStatusSchema, journalEventSchema } from './events'
 import { marketLinkSchema } from './link'
 import { conditionIdSchema, marketSummarySchema, orderBookSchema } from './market'
-import { settingsSchema } from './settings'
+import { settingsPatchSchema, settingsSchema } from './settings'
 
 /**
  * Who is calling core. `ui` is the renderer, always through the Electron main process.
@@ -82,10 +82,7 @@ export const ipcRpcRequestSchema = z
 export const openLinkRequestSchema = z.object({ linkId: z.string().min(1).max(64) }).strict()
 
 export const appStatusSchema = z
-  .object({
-    coreVersion: z.string(),
-    claude: z.object({ path: z.string().nullable(), version: z.string().nullable() }).strict()
-  })
+  .object({ coreVersion: z.string(), claude: claudeStatusSchema })
   .strict()
 
 function method<
@@ -103,6 +100,8 @@ function method<
 export const RPC_METHODS = {
   'app.ping': method(['ui', 'main'], z.object({}).strict(), z.object({ pong: z.literal(true) })),
   'app.getStatus': method(['ui', 'main'], z.object({}).strict(), appStatusSchema),
+  // Looks for Claude Code again, e.g. after the user installed it.
+  'claude.detect': method(['ui'], z.object({}).strict(), claudeStatusSchema),
   'chat.send': method(
     ['ui'],
     z.object({ text: z.string().trim().min(1).max(8000) }).strict(),
@@ -141,7 +140,7 @@ export const RPC_METHODS = {
       .strict()
   ),
   'settings.get': method(['ui', 'main'], z.object({}).strict(), settingsSchema),
-  'settings.update': method(['ui'], settingsSchema, settingsSchema),
+  'settings.update': method(['ui'], settingsPatchSchema, settingsSchema),
   // Main only: these deal with link URLs, which the renderer never sees.
   'market.link': method(
     ['main'],
@@ -170,6 +169,7 @@ export function isRpcMethod(method: string): method is RpcMethodName {
 export const UI_RPC_METHODS = [
   'app.ping',
   'app.getStatus',
+  'claude.detect',
   'chat.send',
   'chat.interrupt',
   'approval.respond',

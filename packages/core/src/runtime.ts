@@ -8,12 +8,14 @@ import { MarketDataError } from './markets/types'
 import { PolymarketClient } from './markets/polymarket/client'
 import type { FetchLike } from './markets/polymarket/http'
 import { createClaudeRunner } from './agent/claude'
+import { createScriptedRunner } from './agent/scripted'
 import { ApprovalGate } from './agent/approvals'
 import { ChatService, type AgentRunner, type ChatSessionPort } from './agent/service'
 import { recoverJournal } from './journal/recover'
 import { openJournal } from './journal/store'
 import type { DetectedCli } from './agent/detect'
 import { createSettingsStore } from './settings/store'
+import type { ClaudeStatus } from '@whale/contracts'
 import { log } from './log'
 import { CORE_VERSION } from './version'
 
@@ -27,6 +29,10 @@ export interface CoreDeps {
   settingsFile?: string
   /** Where the session journal is saved. ':memory:' or omitted keeps it for this process only. */
   journalFile?: string
+  /** Development smoke run only: replace Claude Code with the scripted stand-in. */
+  scriptedAgent?: boolean
+  /** Finds Claude Code; given the path the user chose in settings, or null to search. */
+  detectCli?: (chosenPath: string | null) => Promise<DetectedCli>
 }
 
 export type { Port } from './transport'
@@ -36,6 +42,8 @@ export interface Core {
   attach(port: Port): void
   /** Called with the result of Claude Code detection. A path produces the real runner. */
   setCli(cli: DetectedCli): void
+  /** Runs detection with the current settings and applies the result. */
+  detectCli(): Promise<DetectedCli>
 }
 
 /** Turns a Polymarket outage into an error the UI can show, without network details. */
@@ -57,6 +65,12 @@ export function createCore(deps: CoreDeps = {}): Core {
   const approvals = new ApprovalGate()
   const settings = createSettingsStore(deps.settingsFile ?? null)
   let cli: DetectedCli = { path: null, version: null }
+  let detecting = true
+  const claudeStatus = (): ClaudeStatus => ({
+    state: detecting ? 'detecting' : cli.path ? 'found' : 'missing',
+    path: cli.path,
+    version: cli.version
+  })
   let emit: Emitter = () => undefined
   const journal = openJournal(deps.journalFile ?? ':memory:')
   // A turn that was running when the previous process ended must not look like it is still
@@ -90,8 +104,12 @@ export function createCore(deps: CoreDeps = {}): Core {
     'app.ping': () => ({ pong: true as const }),
     'app.getStatus': () => ({
       coreVersion: CORE_VERSION,
-      claude: { path: cli.path, version: cli.version }
+      claude: claudeStatus()
     }),
+    'claude.detect': async () => {
+      await detectCli()
+      return claudeStatus()
+    },
     'chat.send': (params) => chat.send(params.text),
     'chat.interrupt': () => {
       chat.interrupt()
@@ -115,36 +133,71 @@ export function createCore(deps: CoreDeps = {}): Core {
         : { session: null, events: [] }
     },
     'settings.get': () => settings.get(),
-    'settings.update': (params) => {
-      log.info('settings', 'updated', { claudeConfig: params.claudeConfig })
-      return settings.update(params)
+    'settings.update': async (params) => {
+      const before = settings.get()
+      const after = settings.update(params)
+      log.info('settings', 'updated', {
+        claudeConfig: after.claudeConfig,
+        claudePathSet: after.claudePath !== null
+      })
+      if (after.claudePath !== before.claudePath) {
+        // A new location for Claude Code takes effect at once: the UI shows the result.
+        await detectCli()
+      }
+      return after
     }
   }
   const dispatcher = createDispatcher(handlers)
+
+  function setCli(detected: DetectedCli): void {
+    cli = detected
+    detecting = false
+    if (deps.scriptedAgent) {
+      chat.setRunner(createScriptedRunner(market))
+      return
+    }
+    if (detected.path && deps.cwd) {
+      chat.setRunner(
+        createClaudeRunner({
+          cliPath: detected.path,
+          cwd: deps.cwd,
+          market,
+          claudeConfig: () => settings.get().claudeConfig
+        })
+      )
+      log.info('core', 'Claude Code found', { version: detected.version })
+    } else {
+      chat.setRunner(null)
+      log.warn('core', 'Claude Code not found', { version: detected.version })
+    }
+  }
+
+  async function detectCli(): Promise<DetectedCli> {
+    if (!deps.detectCli) {
+      return cli
+    }
+    detecting = true
+    let detected: DetectedCli
+    try {
+      detected = await deps.detectCli(settings.get().claudePath)
+    } catch (error) {
+      log.error('core', 'Claude Code detection failed', { error: String(error) })
+      detected = { path: null, version: null }
+    }
+    setCli(detected)
+    chat.publishEvent({ type: 'claude.status', claude: claudeStatus() })
+    return detected
+  }
 
   return {
     dispatcher,
     attach(port) {
       emit = portEmitter(port)
-      approvals.bind(emit)
+      // Through the chat service, so approval requests and decisions are journaled first.
+      approvals.bind((event) => chat.publishEvent(event))
       attachPort(port, dispatcher)
     },
-    setCli(detected) {
-      cli = detected
-      if (detected.path && deps.cwd) {
-        chat.setRunner(
-          createClaudeRunner({
-            cliPath: detected.path,
-            cwd: deps.cwd,
-            market,
-            claudeConfig: () => settings.get().claudeConfig
-          })
-        )
-        log.info('core', 'Claude Code found', { version: detected.version })
-      } else {
-        chat.setRunner(null)
-        log.warn('core', 'Claude Code not found', { version: detected.version })
-      }
-    }
+    setCli,
+    detectCli
   }
 }

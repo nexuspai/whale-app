@@ -21,6 +21,7 @@ function handlers(overrides: Partial<RpcHandlers> = {}): RpcHandlers {
       'market.link': stub('market.link'),
       'market.resolveLink': stub('market.resolveLink'),
       'session.current': stub('session.current'),
+      'claude.detect': stub('claude.detect'),
       'settings.get': stub('settings.get'),
       'settings.update': stub('settings.update')
     } satisfies RpcHandlers),

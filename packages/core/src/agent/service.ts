@@ -1,8 +1,14 @@
-import { isJournalEvent, type JournalEvent, type SessionEvent } from '@whale/contracts'
+import {
+  isJournalEvent,
+  type JournalEvent,
+  type SessionEvent,
+  type TurnError
+} from '@whale/contracts'
 import { log } from '../log'
 import { RpcFailure, describe } from '../rpc/dispatcher'
 import type { Emitter } from '../transport'
 import { ApprovalGate } from './approvals'
+import { classifyFailure } from './errors'
 import type { TurnOutcome } from './projector'
 
 export interface TurnHooks {
@@ -19,7 +25,7 @@ export interface ChatSessionPort {
   resumeId(): string | null
   /** Stores one event of the transcript. Called in order, before the event reaches the UI. */
   record(event: JournalEvent): void
-  setCliSessionId(cliSessionId: string): void
+  setCliSessionId(cliSessionId: string | null): void
 }
 
 export interface AgentRunner {
@@ -81,6 +87,14 @@ export class ChatService {
     this.deps.emit(event)
   }
 
+  /**
+   * For events raised outside the runner, such as the approval gate's. They go through the
+   * same path as everything else, so the journal records them before the UI sees them.
+   */
+  publishEvent(event: SessionEvent): void {
+    this.publish(this.session(), event)
+  }
+
   /** Set once Claude Code has been located (or when it goes missing). */
   setRunner(runner: AgentRunner | null): void {
     this.runner = runner
@@ -110,28 +124,40 @@ export class ChatService {
       emit: publish,
       approvals: this.deps.approvals
     }
+    const remember = (id: string | null) => {
+      cliSessionId = id
+      this.lastCliSessionId = id
+      try {
+        session?.setCliSessionId(id)
+      } catch (error) {
+        log.error('chat', 'could not remember the Claude Code session', { error: describe(error) })
+      }
+    }
+    const attempt = (resumeSessionId: string | null) =>
+      this.runner!.run({ text, resumeSessionId, hooks, signal: controller.signal, turnId })
     try {
       publish({ type: 'session.status', status: 'running' })
       publish({ type: 'user.message', blockId: `${turnId}:user`, text })
-      const outcome = await this.runner.run({
-        text,
-        resumeSessionId: cliSessionId,
-        hooks,
-        signal: controller.signal,
-        turnId
-      })
-      if (outcome.sessionId && outcome.sessionId !== cliSessionId) {
-        cliSessionId = outcome.sessionId
-        this.lastCliSessionId = outcome.sessionId
-        try {
-          session?.setCliSessionId(outcome.sessionId)
-        } catch (error) {
-          log.error('chat', 'could not remember the Claude Code session', {
-            error: describe(error)
-          })
-        }
+      let outcome = await attempt(cliSessionId)
+      let failure = outcome.isError ? classifyFailure(outcome.failure ?? {}) : null
+      if (failure === 'resume_missing' && cliSessionId) {
+        // The Claude Code session is gone (deleted or from another machine): start a new one.
+        log.warn('chat', 'Claude Code session to resume was not found; starting a new one')
+        remember(null)
+        outcome = await attempt(null)
+        failure = outcome.isError ? classifyFailure(outcome.failure ?? {}) : null
       }
-      publish({ type: 'turn.completed', costUsd: outcome.costUsd, isError: outcome.isError })
+      if (outcome.sessionId && outcome.sessionId !== cliSessionId) {
+        remember(outcome.sessionId)
+      }
+      const error: TurnError | undefined =
+        failure === null ? undefined : failure === 'resume_missing' ? 'unknown' : failure
+      publish({
+        type: 'turn.completed',
+        costUsd: outcome.costUsd,
+        isError: outcome.isError,
+        ...(error ? { error } : {})
+      })
       return { sessionId: cliSessionId ?? '' }
     } catch (error) {
       this.deps.approvals.cancelAll()
@@ -140,8 +166,14 @@ export class ChatService {
         publish({ type: 'turn.completed', costUsd: null, isError: false })
       } else {
         log.error('chat', 'turn failed', { error: describe(error) })
+        const kind = classifyFailure({ text: describe(error) })
         publish({ type: 'session.status', status: 'error' })
-        publish({ type: 'turn.completed', costUsd: null, isError: true })
+        publish({
+          type: 'turn.completed',
+          costUsd: null,
+          isError: true,
+          error: kind === 'resume_missing' ? 'unknown' : kind
+        })
       }
       return { sessionId: cliSessionId ?? '' }
     } finally {

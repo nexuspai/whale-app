@@ -95,3 +95,30 @@ describe('createCliDetector', () => {
     expect((await detect()).path).toBeNull()
   })
 })
+
+describe('createCliDetector with a path chosen in settings', () => {
+  it('uses only that path', async () => {
+    const dir = temp()
+    const file = join(dir, 'my-claude')
+    writeFileSync(file, '#!/bin/sh\nprintf "2.2.0 (Claude Code)\\n"\n')
+    chmodSync(file, 0o755)
+    const detect = createCliDetector({
+      env: () => ({ PATH: '/bin' }),
+      shellPath: async () => [],
+      override: () => file
+    })
+    expect(await detect()).toEqual({ path: file, version: '2.2.0' })
+  })
+
+  it('reports not found instead of falling back when that path is wrong', async () => {
+    const dir = temp()
+    writeFileSync(join(dir, 'claude'), '')
+    chmodSync(join(dir, 'claude'), 0o755)
+    const detect = createCliDetector({
+      env: () => ({ PATH: dir }),
+      shellPath: async () => [],
+      override: () => '/no/such/claude'
+    })
+    expect(await detect()).toEqual({ path: null, version: null })
+  })
+})

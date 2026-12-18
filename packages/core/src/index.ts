@@ -37,19 +37,17 @@ const shellPath = createLoginShellPathReader({
   run: async (file, args, timeoutMs) =>
     (await execFileAsync(file, args, { timeout: timeoutMs })).stdout
 })
-const detect = createCliDetector({ env: () => process.env, shellPath })
 
 const core = createCore({
   cwd: workspaceDir,
   settingsFile: join(dataDir, 'settings.json'),
-  journalFile: join(dataDir, 'sessions.db')
+  journalFile: join(dataDir, 'sessions.db'),
+  // Set by the desktop app for its unpackaged smoke run only.
+  scriptedAgent: process.env.WHALE_SCRIPTED_AGENT === '1',
+  detectCli: (chosenPath) =>
+    createCliDetector({ env: () => process.env, shellPath, override: () => chosenPath })()
 })
 core.attach(port)
 log.info('core', 'started', { pid: process.pid, node: process.version, dataDir })
 
-detect()
-  .then((cli) => core.setCli(cli))
-  .catch((error: unknown) => {
-    log.error('core', 'Claude Code detection failed', { error: String(error) })
-    core.setCli({ path: null, version: null })
-  })
+void core.detectCli()

@@ -9,9 +9,26 @@ import { z } from 'zod'
 export const claudeConfigSchema = z.enum(['harness', 'isolated'])
 export type ClaudeConfig = z.infer<typeof claudeConfigSchema>
 
+/** An executable the user picked by hand. Absolute only: a relative path would depend on the cwd. */
+export const claudePathSchema = z
+  .string()
+  .max(1024)
+  .regex(/^\/[^\0\n]*$/, 'must be an absolute path')
+  .nullable()
+
 export const settingsSchema = z
-  .object({ claudeConfig: claudeConfigSchema.default('harness') })
+  .object({
+    claudeConfig: claudeConfigSchema.default('harness'),
+    /** Where Claude Code is, when it is not on the PATH. Null means "find it automatically". */
+    claudePath: claudePathSchema.default(null)
+  })
   .strict()
 export type Settings = z.infer<typeof settingsSchema>
 
-export const DEFAULT_SETTINGS: Settings = { claudeConfig: 'harness' }
+/** A change to some settings. Fields that are left out keep their current value. */
+export const settingsPatchSchema = z
+  .object({ claudeConfig: claudeConfigSchema.optional(), claudePath: claudePathSchema.optional() })
+  .strict()
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>
+
+export const DEFAULT_SETTINGS: Settings = { claudeConfig: 'harness', claudePath: null }
