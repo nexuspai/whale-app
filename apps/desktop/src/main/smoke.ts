@@ -74,6 +74,28 @@ export async function runSmoke(deps: {
       code = 1
     }
     await shots(window, 'empty')
+    // The narrowest window the app allows: everything in the top bar has to still fit.
+    const [width, height] = window.getContentSize() as [number, number]
+    window.setContentSize(720, 560)
+    // A hidden window needs a moment to lay itself out again after a resize.
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    await shots(window, 'narrow')
+    report.narrow = await window.webContents.executeJavaScript(
+      `(() => {
+        const bar = document.querySelector('.topbar')
+        const last = bar.lastElementChild.getBoundingClientRect()
+        const first = bar.firstElementChild.getBoundingClientRect()
+        return {
+          fits: first.left >= 0 && last.right <= bar.clientWidth + 1,
+          barWidth: bar.clientWidth,
+          lastRight: last.right
+        }
+      })()`
+    )
+    window.setContentSize(width, height)
+    if ((report.narrow as { fits: boolean }).fits === false) {
+      code = 1
+    }
 
     if (deps.scripted) {
       report.scripted = await runScripted(window, deps.scripted.opened)
@@ -155,8 +177,11 @@ async function shots(window: BrowserWindow, name: string): Promise<void> {
   const original = nativeTheme.themeSource
   for (const theme of ['light', 'dark'] as const) {
     nativeTheme.themeSource = theme
-    // Give the renderer a moment to apply the new appearance before the picture.
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // A hidden window paints only when something asks it to. The first picture would catch
+    // buttons at the very start of their colour transition, still in the previous appearance,
+    // so one frame is drawn and thrown away first, and the transition is given time to end.
+    await window.webContents.capturePage()
+    await new Promise((resolve) => setTimeout(resolve, 500))
     const image = await window.webContents.capturePage()
     writeFileSync(join(SHOTS_DIR, `${name}-${theme}.png`), image.toPNG())
   }

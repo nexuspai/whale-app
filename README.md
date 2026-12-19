@@ -4,6 +4,8 @@ Open-source, local-first macOS app that helps you research Polymarket prediction
 
 Whale reads public market data, lets an AI analyse it, and gives you a button that opens the market on Polymarket. You trade there, with your own account. Whale holds no keys and places no orders.
 
+It has two views. In **Chat** you ask your own Claude Code about a market and get an analysis with a link card. In **Markets** you search Polymarket's open markets yourself, see prices and the order book, open one on Polymarket, or start a question about it. You can keep several conversations and switch between them.
+
 - Product: [`docs/product-plan.md`](docs/product-plan.md)
 - Requirements: [`docs/requirements.md`](docs/requirements.md)
 - Architecture: [`docs/architecture.md`](docs/architecture.md)
@@ -39,7 +41,7 @@ WHALE_SMOKE_SHOTS=/tmp/shots corepack pnpm --filter @whale/desktop smoke   # sav
 M1 is a link-only MVP: it analyses Polymarket with your own Claude Code and opens a Polymarket page for you to trade on. It holds no keys and places no orders.
 
 - Packaging: `corepack pnpm --filter @whale/desktop package` builds an arm64 dmg and zip into `apps/desktop/dist`. Without Apple Developer ID credentials in the environment the build is ad-hoc signed and only meant for local testing.
-- Known limits: single conversation, English only, macOS arm64 only, no auto-update.
+- Known limits: English only, macOS arm64 only, no price charts, no auto-update.
 
 Whale is a tool, not investment advice. Prediction markets can lose your whole stake; you are responsible for your own trades and for following the rules of any platform you use.
 

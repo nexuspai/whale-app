@@ -362,7 +362,7 @@ button.primary:hover:not(:disabled) {
 }
 
 /* The bar gives up, in this order: the label of the settings select, the tagline, and the
-   text of the status. */
+   text of the conversations button. */
 @container (max-width: 1200px) {
   .config > span {
     display: none;
@@ -376,8 +376,7 @@ button.primary:hover:not(:disabled) {
 }
 
 @container (max-width: 820px) {
-  .sessions .label,
-  .status .label {
+  .sessions .label {
     display: none;
   }
 }

@@ -24,7 +24,7 @@ Do not start the app in a visible window to check your work. Use the smoke run, 
 
 - **Links.** The app opens a browser only for a Polymarket event URL that Whale built itself from an event slug returned by Polymarket's API. `openExternal` is called in exactly one place (`apps/desktop/src/main/window.ts`). The renderer passes link ids, never URLs. Assistant text goes through `SafeMarkdown`: links become their text, images their alt text, raw HTML is dropped; `markdown.test.tsx` proves no anchor or image can come out of it. Never add another link or image source to the renderer (the onboarding install address is plain text for this reason).
 - **No keys, no orders** in M1. Nothing signs, moves money, or submits an order.
-- **Journal is the transcript.** Core appends every journal event to `sessions.db` before it reaches the UI (`ChatService.publish`); the renderer only projects what core sends, including user messages. Anything that emits conversation events outside the runner must go through `ChatService.publishEvent`.
+- **Journal is the transcript.** Core appends every journal event to `sessions.db` before it reaches the UI (`ChatService.publish`); the renderer only projects what core sends, including user messages. Anything that emits conversation events outside the runner must go through `ChatService.publishEvent`. There can be several conversations; starting or switching one is refused while a turn is running, because a turn's events are recorded in whichever conversation is current.
 - **Error kinds, not raw errors.** A failed turn reports a `TurnError` kind (`errors.ts`); the UI owns the wording. Raw SDK or exception text never reaches the interface.
 - **RPC is deny-by-default.** A method exists only if it is in `RPC_METHODS` in `packages/contracts`, and only for the caller scopes listed there. Never bypass the dispatcher.
 - **No proxy or VPN setting anywhere.** The app follows the operating system's network configuration and nothing else.
@@ -35,9 +35,9 @@ Do not start the app in a visible window to check your work. Use the smoke run, 
 
 ## Tests
 
-Write the test first for logic where a silent regression is costly: link building and validation, RPC caller scopes, permission decisions, parsing of Polymarket responses, mapping of agent messages. Call real code; inject only at process and network boundaries. Tests never contact Polymarket or Claude Code; recorded responses live in `packages/core/test/fixtures`.
+Write the test first for logic where a silent regression is costly: link building and validation, RPC caller scopes, permission decisions, parsing of Polymarket responses, mapping of agent messages, which conversation is current. Call real code; inject only at process and network boundaries. Tests never contact Polymarket or Claude Code; recorded responses live in `packages/core/test/fixtures`.
 
-The smoke run is the only check that exercises Electron itself. Keep it passing: it has caught a message-port difference between the main process and the core process that no unit test could.
+The smoke run is the only check that exercises Electron itself. Keep it passing: it has caught a message-port difference between the main process and the core process that no unit test could. It drives the real window like a reader (typing, clicking cards and menus, switching views); when you add a view or a control, make the smoke run use it and look at its screenshots (`WHALE_SMOKE_SHOTS`), in both directions of any switch.
 
 ## Conventions
 
