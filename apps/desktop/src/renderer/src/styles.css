@@ -159,6 +159,18 @@ button.primary:hover:not(:disabled) {
   background: var(--paper);
 }
 
+/* The conversation and the Markets view take turns in front; the one behind keeps its state. */
+[hidden] {
+  display: none !important;
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* ---- top bar ---- */
 
 .topbar {
@@ -194,6 +206,37 @@ button.primary:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+/* Which view is in front. */
+.switch {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.switch button {
+  padding: 4px 12px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+}
+
+.switch button:hover:not(:disabled) {
+  color: var(--ink);
+  background: none;
+}
+
+.switch button[aria-current='page'] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 1px 2px oklch(20% 0.02 250 / 0.14);
+}
+
 .config {
   display: flex;
   align-items: center;
@@ -222,14 +265,23 @@ button.primary:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-@container (max-width: 900px) {
+/* The bar gives up, in this order: the label of the settings select, the tagline, and the
+   text of the status. */
+@container (max-width: 1200px) {
+  .config > span {
+    display: none;
+  }
+}
+
+@container (max-width: 1150px) {
   .tagline {
     display: none;
   }
 }
 
-@container (max-width: 620px) {
-  .config > span {
+@container (max-width: 820px) {
+  .sessions .label,
+  .status .label {
     display: none;
   }
 }
@@ -821,6 +873,336 @@ button.primary:hover:not(:disabled) {
 
 .onboarding .notice {
   margin-top: 14px;
+}
+
+/* ---- markets ---- */
+
+/* A wider column than the conversation: this is a list, not something to read at length. */
+.markets {
+  --column: 58rem;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+}
+
+.markets > * {
+  flex: none;
+  width: 100%;
+  max-width: var(--column);
+  margin-inline: auto;
+}
+
+.market-search {
+  display: flex;
+  gap: 10px;
+}
+
+.market-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+
+.market-search input::placeholder {
+  color: var(--ink-faint);
+}
+
+.market-search button {
+  flex: none;
+  height: 42px;
+  min-width: 84px;
+}
+
+.market-start {
+  margin-top: clamp(16px, 6vh, 64px);
+}
+
+.market-start h1 {
+  margin: 0 0 10px;
+  font-family: var(--font-text);
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.market-start p {
+  max-width: 34rem;
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.chips button {
+  padding: 6px 14px;
+  background: none;
+  border-radius: 999px;
+}
+
+.market-state {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+/* A quiet inline action, inside a line of text. */
+button.quiet {
+  padding: 0 2px;
+  font-size: inherit;
+  color: var(--amber-ink);
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+button.quiet:hover:not(:disabled) {
+  background: none;
+}
+
+.market-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.market {
+  border-bottom: 1px solid var(--line);
+}
+
+.market[data-open='true'] {
+  margin: 0 -12px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-radius: 10px;
+}
+
+.market-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 14px 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.market-row:hover:not(:disabled) {
+  background: none;
+}
+
+.market-row:hover:not(:disabled) .question {
+  color: var(--amber-ink);
+}
+
+.market-row .what {
+  flex: 1;
+  min-width: 0;
+}
+
+.market-row .question {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.market-row .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta .stopped {
+  color: var(--amber-ink);
+}
+
+.market-row .prices {
+  flex: none;
+  display: flex;
+  gap: 18px;
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.price .outcome {
+  color: var(--ink-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.price .value {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.market-detail {
+  padding: 0 0 18px;
+}
+
+.outcomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 6px 0 14px;
+}
+
+.outcome {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.outcome-name {
+  color: var(--ink-faint);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.outcome-price {
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.outcome-quote {
+  color: var(--ink-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One outcome's book beside the next, when the column is wide enough for both. */
+.books {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 8px 32px;
+  margin-top: 8px;
+}
+
+.book-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.book-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.book-head span {
+  color: var(--ink-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder {
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder th {
+  padding: 4px 24px 4px 0;
+  color: var(--ink-faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.ladder thead tr:first-child th {
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.ladder thead tr:last-child th {
+  padding-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.ladder td {
+  padding: 3px 24px 3px 0;
+}
+
+.ladder :is(td, th):nth-child(2),
+.ladder :is(td, th):nth-child(4) {
+  text-align: right;
+  padding-right: 28px;
+}
+
+.ladder :is(td, th):last-child {
+  padding-right: 0;
+}
+
+.ladder .num {
+  color: var(--ink-soft);
+}
+
+.ladder .bid {
+  color: var(--ok);
+}
+
+.ladder .ask {
+  color: var(--bad);
+}
+
+.book-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+
+.market-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 @media (prefers-reduced-motion: reduce) {

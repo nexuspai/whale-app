@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import type { OrderBook } from '@whale/contracts'
+import { WhaleError } from './api'
+import {
+  cents,
+  clock,
+  createLatest,
+  day,
+  failureKind,
+  ladder,
+  shares,
+  singleLine,
+  usd
+} from './format'
+
+describe('cents', () => {
+  it.each([
+    [0.42, '42¢'],
+    [0.011, '1.1¢'],
+    [0.989, '98.9¢'],
+    [0.1, '10¢'],
+    [1, '100¢'],
+    [0, '0¢'],
+    [0.9995, '100¢']
+  ])('shows %s as Polymarket does, in cents', (price, text) => {
+    expect(cents(price)).toBe(text)
+  })
+})
+
+describe('usd', () => {
+  it.each([
+    [350, '$350'],
+    [1200, '$1.2K'],
+    [299980.13, '$300K'],
+    [1234567, '$1.2M'],
+    [0, '$0']
+  ])('keeps %s short', (amount, text) => {
+    expect(usd(amount)).toBe(text)
+  })
+})
+
+describe('shares', () => {
+  it.each([
+    [1058915, '1.1M'],
+    [4096000, '4.1M'],
+    [999, '999'],
+    [0.5, '0.5']
+  ])('keeps %s short', (amount, text) => {
+    expect(shares(amount)).toBe(text)
+  })
+})
+
+describe('day and clock', () => {
+  it('names the day a market ends, wherever in the world the reader is', () => {
+    expect(day('2027-07-01T12:00:00Z')).toBe('Jul 1, 2027')
+    expect(day(null)).toBe('')
+  })
+
+  it('ignores a date that is not a date', () => {
+    expect(day('not a date')).toBe('')
+  })
+
+  it('shows the time a book was read', () => {
+    expect(clock(Date.UTC(2026, 11, 19, 14, 3, 4))).toMatch(/^\d{2}:\d{2}:\d{2} (AM|PM)$/)
+  })
+})
+
+describe('singleLine', () => {
+  it('collapses whatever whitespace a title contains', () => {
+    expect(singleLine('  Will X\n\nwin?\t Yes ')).toBe('Will X win? Yes')
+  })
+
+  it('leaves ordinary text alone', () => {
+    expect(singleLine('Will Atlanta Hawks win?')).toBe('Will Atlanta Hawks win?')
+  })
+})
+
+describe('createLatest', () => {
+  it('lets only the latest request deliver its result', () => {
+    const latest = createLatest()
+    const first = latest.next()
+    const second = latest.next()
+    expect(latest.isCurrent(first)).toBe(false)
+    expect(latest.isCurrent(second)).toBe(true)
+  })
+
+  it('makes every request that was in flight stale on reset', () => {
+    const latest = createLatest()
+    const ticket = latest.next()
+    latest.reset()
+    expect(latest.isCurrent(ticket)).toBe(false)
+  })
+})
+
+describe('failureKind', () => {
+  it('sorts a failure into what the reader can do about it', () => {
+    expect(failureKind(new WhaleError('unavailable', 'Polymarket is unreachable'))).toBe(
+      'unreachable'
+    )
+    expect(failureKind(new WhaleError('not_found', 'market not found'))).toBe('gone')
+    expect(failureKind(new WhaleError('internal', 'internal error'))).toBe('failed')
+    expect(failureKind(new TypeError('boom'))).toBe('failed')
+  })
+})
+
+describe('ladder', () => {
+  const outcome = (bids: number[], asks: number[]) =>
+    ({
+      name: 'Yes',
+      tokenId: '1',
+      bestBid: null,
+      bestAsk: null,
+      bids: bids.map((price) => ({ price, size: 1 })),
+      asks: asks.map((price) => ({ price, size: 2 })),
+      minOrderSize: null,
+      tickSize: null
+    }) as OrderBook['outcomes'][number]
+
+  it('pairs the levels of both sides of the book, best first', () => {
+    expect(ladder(outcome([0.4, 0.39], [0.42]))).toEqual([
+      { bid: { price: 0.4, size: 1 }, ask: { price: 0.42, size: 2 } },
+      { bid: { price: 0.39, size: 1 }, ask: null }
+    ])
+  })
+
+  it('shows at most ten levels', () => {
+    const many = Array.from({ length: 20 }, (_, index) => index / 100)
+    expect(ladder(outcome(many, many))).toHaveLength(10)
+  })
+
+  it('is empty when nobody is waiting on either side', () => {
+    expect(ladder(outcome([], []))).toEqual([])
+  })
+})

@@ -29,6 +29,11 @@
       "isolated": "Clean session",
       "harnessHint": "Uses your Claude Code skills, hooks and allow rules",
       "isolatedHint": "Only Whale's tools, none of your Claude Code settings"
+    },
+    "view": {
+      "label": "View",
+      "chat": "Chat",
+      "markets": "Markets"
     }
   },
   "chat": {
@@ -55,6 +60,47 @@
       "network": "Claude Code could not reach its service. Check your connection and try again.",
       "max_turns": "Claude stopped after too many steps. Ask a narrower question.",
       "unknown": "That turn failed. Please try again."
+    }
+  },
+  "markets": {
+    "searchPlaceholder": "Search Polymarket markets…",
+    "search": "Search",
+    "startTitle": "Markets on Polymarket",
+    "startHint": "Search for a team, a match, a coin or a topic. Prices, volume and order books come from Polymarket's public data; nothing is signed in to.",
+    "preset": {
+      "one": "NBA",
+      "two": "Bitcoin",
+      "three": "Fed",
+      "four": "Elections",
+      "five": "AI"
+    },
+    "searching": "Searching…",
+    "results": "Open markets for “{{query}}”",
+    "noResults": "No open markets found for “{{query}}”. Try a shorter or different word.",
+    "volume": "{{volume}} traded · 24h",
+    "liquidity": "{{liquidity}} liquidity",
+    "ends": "Ends {{date}}",
+    "noEndDate": "No end date",
+    "notAccepting": "Not accepting orders",
+    "quote": "Bid {{bid}} · Ask {{ask}}",
+    "loadingBook": "Loading the order book…",
+    "updating": "Updating…",
+    "updated": "Order book read at {{time}}",
+    "retry": "Try again",
+    "emptyBook": "No open orders",
+    "bids": "Bids",
+    "asks": "Asks",
+    "price": "Price",
+    "size": "Size (shares)",
+    "minOrder": "Minimum order {{size}} shares",
+    "tick": "Tick {{tick}}",
+    "ask": "Ask about this market",
+    "askDraft": "Research the Polymarket market \"{{question}}\" (conditionId {{conditionId}}). ",
+    "error": {
+      "unreachable": "Polymarket could not be reached. Check your connection and try again.",
+      "gone": "This market is no longer open on Polymarket.",
+      "open": "The market could not be opened. Please try again.",
+      "search": "That did not work. Please try again."
     }
   },
   "onboarding": {

@@ -81,6 +81,10 @@ export async function runSmoke(deps: {
         code = 1
       }
       await shots(window, 'scripted')
+      report.markets = await checkMarkets(window, deps.scripted.opened)
+      if (!(report.markets as { pass: boolean }).pass) {
+        code = 1
+      }
     }
 
     if (process.env['WHALE_SMOKE_CHAT'] === '1') {
@@ -339,6 +343,110 @@ async function runScripted(
     secondSummary,
     dom,
     opened: [...opened]
+  }
+}
+
+/**
+ * The Markets view, as a reader uses it: switch to it, search, open a market for its order
+ * book, leave for Polymarket from it, and start a question about it. Nothing in the view may
+ * be a link or an image, and leaving goes through the same link card as the conversation.
+ */
+async function checkMarkets(
+  window: BrowserWindow,
+  opened: string[]
+): Promise<Record<string, unknown>> {
+  const page = (script: string) => window.webContents.executeJavaScript(script)
+  await page(`document.querySelectorAll('.switch button')[1].click()`)
+  const shown = await page(
+    `!document.querySelector('.markets').hidden && document.querySelector('.view').hidden`
+  )
+  await shots(window, 'market-start')
+  await page(`(() => {
+    const input = document.querySelector('.market-search input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'NBA')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.form.requestSubmit()
+    return true
+  })()`)
+  const listed = await waitForPage(
+    window,
+    `document.querySelectorAll('.market-list .market').length > 1`,
+    20_000
+  )
+  await shots(window, 'markets')
+  // The first market already has its card from the conversation; take another one.
+  await page(`document.querySelectorAll('.market-row')[1].click()`)
+  const bookRead = await waitForPage(
+    window,
+    `!!document.querySelector('.market .ladder tbody tr')`,
+    20_000
+  )
+  await shots(window, 'market-open')
+  const dom = (await page(`(() => {
+    const view = document.querySelector('.markets')
+    const openedMarket = view.querySelector('.market[data-open="true"]')
+    return {
+      anchors: view.querySelectorAll('a').length,
+      hrefs: view.querySelectorAll('[href]').length,
+      media: view.querySelectorAll('img, svg, iframe, script').length,
+      ladderRows: view.querySelectorAll('.ladder tbody tr').length,
+      question: openedMarket.querySelector('.question').textContent,
+      prices: [...openedMarket.querySelectorAll('.price .value')].map((n) => n.textContent)
+    }
+  })()`)) as {
+    anchors: number
+    hrefs: number
+    media: number
+    ladderRows: number
+    question: string
+    prices: string[]
+  }
+  const before = opened.length
+  await page(
+    `[...document.querySelectorAll('.market-actions button')].find((b) => b.textContent.includes('Go to Polymarket')).click()`
+  )
+  const leaveDeadline = Date.now() + 5_000
+  while (Date.now() < leaveDeadline && opened.length === before) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  // The card is in the conversation too, as every link Whale issues is.
+  const cardAdded = await waitForPage(
+    window,
+    `document.querySelectorAll('.thread .item.link').length === 2`,
+    10_000
+  )
+  await page(
+    `[...document.querySelectorAll('.market-actions button')].find((b) => b.textContent.includes('Ask about')).click()`
+  )
+  const asked = (await page(`(() => ({
+    back: !document.querySelector('.view').hidden,
+    draft: document.querySelector('.composer textarea').value
+  }))()`)) as { back: boolean; draft: string }
+  const question = dom.question
+  const url = opened[before] ?? ''
+  const pass =
+    shown &&
+    listed &&
+    bookRead &&
+    dom.anchors === 0 &&
+    dom.hrefs === 0 &&
+    dom.media === 0 &&
+    dom.ladderRows > 0 &&
+    opened.length === before + 1 &&
+    /^https:\/\/polymarket\.com\/event\/[a-z0-9-]+$/.test(url) &&
+    cardAdded &&
+    asked.back &&
+    asked.draft.includes(question) &&
+    /conditionId 0x[0-9a-fA-F]{64}/.test(asked.draft)
+  return {
+    pass,
+    shown,
+    listed,
+    bookRead,
+    dom,
+    opened: url,
+    cardAdded,
+    draft: asked.draft
   }
 }
 

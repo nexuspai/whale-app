@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ClaudeConfig, ClaudeStatus, SessionEvent, TurnError } from '@whale/contracts'
+import type {
+  ClaudeConfig,
+  ClaudeStatus,
+  MarketSummary,
+  SessionEvent,
+  TurnError
+} from '@whale/contracts'
 import { api, bridge, WhaleError } from './api'
 import { t } from './i18n'
 import { SafeMarkdown } from './markdown'
 import { itemReducer, type Decision, type Item } from './model'
+import { Markets } from './Markets'
 import { Onboarding } from './Onboarding'
 import { isNearBottom } from './scroll'
 import { approvalBody, displayToolName } from './labels'
+import { singleLine } from './format'
 
 type Turn = 'idle' | 'running' | 'unknown'
+type View = 'chat' | 'markets'
 type CoreState = 'starting' | 'ready' | 'stopped'
 type Claude = ClaudeStatus | null
 
@@ -29,6 +38,7 @@ export default function App() {
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [pinned, setPinned] = useState(true)
+  const [view, setView] = useState<View>('chat')
   const thread = useRef<HTMLElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
 
@@ -83,7 +93,12 @@ export default function App() {
     if (!el || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => setPinned(isNearBottom(el)))
+    // While another view is in front the thread has no size, and says nothing.
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth > 0) {
+        setPinned(isNearBottom(el))
+      }
+    })
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
@@ -144,6 +159,24 @@ export default function App() {
     }
   }
 
+  // From the Markets view: a question about one market, already named, for the reader to finish.
+  const ask = (market: MarketSummary) => {
+    setText(
+      translate('markets.askDraft', {
+        question: singleLine(market.question),
+        conditionId: market.conditionId
+      })
+    )
+    setView('chat')
+    requestAnimationFrame(() => {
+      const el = composer.current
+      if (el) {
+        el.focus()
+        el.setSelectionRange(el.value.length, el.value.length)
+      }
+    })
+  }
+
   const claudeLabel =
     claude?.state === 'found'
       ? claude.version
@@ -172,6 +205,22 @@ export default function App() {
           <span className="wordmark">{translate('app.name')}</span>
           <span className="tagline">{translate('app.tagline')}</span>
         </div>
+        <nav className="switch" aria-label={translate('app.view.label')}>
+          <button
+            type="button"
+            aria-current={view === 'chat' ? 'page' : undefined}
+            onClick={() => setView('chat')}
+          >
+            {translate('app.view.chat')}
+          </button>
+          <button
+            type="button"
+            aria-current={view === 'markets' ? 'page' : undefined}
+            onClick={() => setView('markets')}
+          >
+            {translate('app.view.markets')}
+          </button>
+        </nav>
         <label className="config" title={translate(`app.settings.${claudeConfig}Hint`)}>
           <span>{translate('app.settings.label')}</span>
           <select
@@ -188,115 +237,118 @@ export default function App() {
           {statusLabel}
         </span>
       </header>
-      <main
-        className="thread"
-        ref={thread}
-        onScroll={() => setPinned(thread.current !== null && isNearBottom(thread.current))}
-      >
-        {claude?.state === 'missing' && (
-          <Onboarding
-            claude={claude}
-            chosenPath={claudePath}
-            onStatus={(status, chosen) => {
-              setClaude(status)
-              setClaudePath(chosen)
-            }}
-          />
-        )}
-        {items.length === 0 && claude?.state !== 'missing' && (
-          <section className="empty">
-            <h1>{translate('app.emptyTitle')}</h1>
-            <p>{translate('app.emptyHint')}</p>
-            <div className="suggestions">
-              {suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => void send(suggestion)}
-                  disabled={busy || !ready}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-        {items.map((item) => (
-          <ItemView
-            key={itemKey(item)}
-            item={item}
-            running={busy}
-            onDecide={decide}
-            onOpen={open}
-          />
-        ))}
-        {busy && (
-          <p className="working" data-state="busy">
-            <span className="beacon" />
-            {translate('chat.working')}
-          </p>
-        )}
-        {notice && (
-          <p className="notice" role="alert">
-            {notice}
-          </p>
-        )}
-      </main>
-      {jumpVisible && (
-        <button
-          type="button"
-          className="jump"
-          onClick={() => {
-            setPinned(true)
-            follow()
-          }}
+      <div className="view" hidden={view !== 'chat'}>
+        <main
+          className="thread"
+          ref={thread}
+          onScroll={() => setPinned(thread.current !== null && isNearBottom(thread.current))}
         >
-          {translate('app.jumpToLatest')}
-        </button>
-      )}
-      <div className="dock">
-        <form
-          className="composer"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void send(text)
-          }}
-        >
-          <textarea
-            ref={composer}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter sends, Shift+Enter starts a new line. An input method that is composing
-              // (for example choosing a Chinese word) keeps its own Enter.
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                void send(text)
-              }
-            }}
-            placeholder={translate('app.placeholder')}
-            aria-label={translate('app.placeholder')}
-            rows={1}
-            maxLength={MAX_MESSAGE_LENGTH}
-            spellCheck={false}
-            disabled={turn === 'unknown' || coreState === 'stopped'}
-          />
-          {busy ? (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => void api.call('chat.interrupt', {}).catch(() => undefined)}
-            >
-              {translate('app.stop')}
-            </button>
-          ) : (
-            <button type="submit" className="primary" disabled={!ready || text.trim() === ''}>
-              {translate('app.send')}
-            </button>
+          {claude?.state === 'missing' && (
+            <Onboarding
+              claude={claude}
+              chosenPath={claudePath}
+              onStatus={(status, chosen) => {
+                setClaude(status)
+                setClaudePath(chosen)
+              }}
+            />
           )}
-        </form>
-        <p className="footnote">{translate('app.footnote')}</p>
+          {items.length === 0 && claude?.state !== 'missing' && (
+            <section className="empty">
+              <h1>{translate('app.emptyTitle')}</h1>
+              <p>{translate('app.emptyHint')}</p>
+              <div className="suggestions">
+                {suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => void send(suggestion)}
+                    disabled={busy || !ready}
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {items.map((item) => (
+            <ItemView
+              key={itemKey(item)}
+              item={item}
+              running={busy}
+              onDecide={decide}
+              onOpen={open}
+            />
+          ))}
+          {busy && (
+            <p className="working" data-state="busy">
+              <span className="beacon" />
+              {translate('chat.working')}
+            </p>
+          )}
+          {notice && (
+            <p className="notice" role="alert">
+              {notice}
+            </p>
+          )}
+        </main>
+        {jumpVisible && view === 'chat' && (
+          <button
+            type="button"
+            className="jump"
+            onClick={() => {
+              setPinned(true)
+              follow()
+            }}
+          >
+            {translate('app.jumpToLatest')}
+          </button>
+        )}
+        <div className="dock">
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void send(text)
+            }}
+          >
+            <textarea
+              ref={composer}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter sends, Shift+Enter starts a new line. An input method that is composing
+                // (for example choosing a Chinese word) keeps its own Enter.
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  void send(text)
+                }
+              }}
+              placeholder={translate('app.placeholder')}
+              aria-label={translate('app.placeholder')}
+              rows={1}
+              maxLength={MAX_MESSAGE_LENGTH}
+              spellCheck={false}
+              disabled={turn === 'unknown' || coreState === 'stopped'}
+            />
+            {busy ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void api.call('chat.interrupt', {}).catch(() => undefined)}
+              >
+                {translate('app.stop')}
+              </button>
+            ) : (
+              <button type="submit" className="primary" disabled={!ready || text.trim() === ''}>
+                {translate('app.send')}
+              </button>
+            )}
+          </form>
+          <p className="footnote">{translate('app.footnote')}</p>
+        </div>
       </div>
+      <Markets onAsk={ask} />
     </div>
   )
 }
