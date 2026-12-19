@@ -130,6 +130,31 @@ describe('caller scopes', () => {
     }
   })
 
+  it('keeps switching conversations a matter for the window alone', () => {
+    for (const method of ['session.start', 'session.list', 'session.open', 'session.current']) {
+      expect(RPC_METHODS[method as keyof typeof RPC_METHODS].callers).toEqual(['ui'])
+    }
+    // A conversation is opened by its id, and nothing else.
+    expect(RPC_METHODS['session.open'].params.safeParse({ id: 'abc' }).success).toBe(true)
+    for (const bad of [{}, { id: '' }, { id: 'abc', scope: 'main' }, { title: 'abc' }]) {
+      expect(RPC_METHODS['session.open'].params.safeParse(bad).success).toBe(false)
+    }
+  })
+
+  it('describes a conversation without leaking anything that is not its own', () => {
+    const summary = RPC_METHODS['session.list'].result
+    expect(summary.safeParse({ sessions: [{ id: 'a', title: 'Hi', updatedAt: 1 }] }).success).toBe(
+      true
+    )
+    for (const bad of [
+      { sessions: [{ id: 'a', title: 'Hi', updatedAt: 1, events: [] }] },
+      { sessions: [{ id: 'a', title: 'Hi', updatedAt: -1 }] },
+      { sessions: [{ id: 'a' }] }
+    ]) {
+      expect(summary.safeParse(bad).success).toBe(false)
+    }
+  })
+
   it('lets the UI call exactly the methods declared for it', () => {
     for (const [method, spec] of Object.entries(RPC_METHODS)) {
       expect(isUiRpcMethod(method)).toBe((spec.callers as readonly string[]).includes('ui'))

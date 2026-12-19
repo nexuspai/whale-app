@@ -118,7 +118,9 @@ export class ChatService {
     this.current = controller
     const turnId = this.deps.newTurnId()
     const session = this.session()
-    let cliSessionId = session?.resumeId() ?? this.lastCliSessionId
+    // A conversation that has no Claude Code session yet starts a new one. The fallback is
+    // only for when there is no journal at all.
+    let cliSessionId = session ? session.resumeId() : this.lastCliSessionId
     const publish = (event: SessionEvent) => this.publish(session, event)
     const hooks: TurnHooks = {
       emit: publish,

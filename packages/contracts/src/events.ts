@@ -136,6 +136,26 @@ export const journalEventSchema = z.discriminatedUnion('type', [
 ])
 export type JournalEvent = z.infer<typeof journalEventSchema>
 
+/** A conversation and everything said in it, in order. No session at all before the first message. */
+export const sessionRecordSchema = z
+  .object({
+    session: z.object({ id: z.string() }).strict().nullable(),
+    events: z.array(journalEventSchema)
+  })
+  .strict()
+export type SessionRecord = z.infer<typeof sessionRecordSchema>
+
+/** One conversation in the list of conversations. `title` is its first message, or null while it is empty. */
+export const sessionSummarySchema = z
+  .object({
+    id: z.string(),
+    title: z.string().nullable(),
+    /** When the conversation was last used, in milliseconds since the epoch. */
+    updatedAt: z.number().int().nonnegative()
+  })
+  .strict()
+export type SessionSummary = z.infer<typeof sessionSummarySchema>
+
 /** Whether an event belongs in the journal. */
 export function isJournalEvent(event: SessionEvent): event is JournalEvent {
   return journalEventSchema.safeParse(event).success

@@ -16,7 +16,7 @@ import { recoverJournal } from './journal/recover'
 import { openJournal } from './journal/store'
 import type { DetectedCli } from './agent/detect'
 import { createSettingsStore } from './settings/store'
-import type { ClaudeStatus } from '@whale/contracts'
+import type { ClaudeStatus, JournalEvent } from '@whale/contracts'
 import { log } from './log'
 import { CORE_VERSION } from './version'
 
@@ -142,11 +142,19 @@ export function createCore(deps: CoreDeps = {}): Core {
       }),
     'market.link': (params) => fromPolymarket(() => market.link(params.conditionId)),
     'market.resolveLink': (params) => market.resolveLink(params.linkId),
-    'session.current': () => {
-      const current = journal.current()
-      return current
-        ? { session: { id: current.session.id }, events: current.events }
-        : { session: null, events: [] }
+    'session.current': () => recordOf(journal.current()),
+    'session.start': () => {
+      refuseWhileRunning()
+      return recordOf(journal.start())
+    },
+    'session.list': () => ({ sessions: journal.list() }),
+    'session.open': (params) => {
+      refuseWhileRunning()
+      const opened = journal.open(params.id)
+      if (!opened) {
+        throw new RpcFailure('not_found', 'that conversation does not exist')
+      }
+      return recordOf(opened)
     },
     'settings.get': () => settings.get(),
     'settings.update': async (params) => {
@@ -163,7 +171,22 @@ export function createCore(deps: CoreDeps = {}): Core {
       return after
     }
   }
+  /** A conversation as the window sees it: its id and what was said. Not which Claude Code session it uses. */
+  const recordOf = (record: { session: { id: string }; events: JournalEvent[] } | null) => ({
+    session: record ? { id: record.session.id } : null,
+    events: record?.events ?? []
+  })
   const dispatcher = createDispatcher(handlers)
+
+  /**
+   * The events of a running turn are recorded in whichever conversation is current at that
+   * moment, so the current conversation must not change until the turn is over.
+   */
+  function refuseWhileRunning(): void {
+    if (chat.running) {
+      throw new RpcFailure('unavailable', 'a turn is already running')
+    }
+  }
 
   function setCli(detected: DetectedCli): void {
     cli = detected

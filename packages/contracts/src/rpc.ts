@@ -2,8 +2,9 @@ import { z } from 'zod'
 import {
   approvalDecisionSchema,
   claudeStatusSchema,
-  journalEventSchema,
-  linkCardSchema
+  linkCardSchema,
+  sessionRecordSchema,
+  sessionSummarySchema
 } from './events'
 import { marketLinkSchema } from './link'
 import { conditionIdSchema, marketSummarySchema, orderBookSchema } from './market'
@@ -147,16 +148,20 @@ export const RPC_METHODS = {
     z.object({ conditionId: conditionIdSchema }).strict(),
     z.object({ link: linkCardSchema }).strict()
   ),
-  // The transcript to restore on start: the current session and its journal, in order.
-  'session.current': method(
+  // The transcript to restore on start: the current conversation and its journal, in order.
+  'session.current': method(['ui'], z.object({}).strict(), sessionRecordSchema),
+  // Conversations. Starting or switching one is refused while a turn is running, because the
+  // events of a running turn are recorded in whichever conversation is current.
+  'session.start': method(['ui'], z.object({}).strict(), sessionRecordSchema),
+  'session.list': method(
     ['ui'],
     z.object({}).strict(),
-    z
-      .object({
-        session: z.object({ id: z.string() }).strict().nullable(),
-        events: z.array(journalEventSchema)
-      })
-      .strict()
+    z.object({ sessions: z.array(sessionSummarySchema) }).strict()
+  ),
+  'session.open': method(
+    ['ui'],
+    z.object({ id: z.string().min(1).max(64) }).strict(),
+    sessionRecordSchema
   ),
   'settings.get': method(['ui', 'main'], z.object({}).strict(), settingsSchema),
   'settings.update': method(['ui'], settingsPatchSchema, settingsSchema),
@@ -196,6 +201,9 @@ export const UI_RPC_METHODS = [
   'market.orderbook',
   'market.showLink',
   'session.current',
+  'session.start',
+  'session.list',
+  'session.open',
   'settings.get',
   'settings.update'
 ] as const satisfies readonly RpcMethodName[]

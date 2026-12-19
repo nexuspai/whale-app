@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MessageChannel } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CoreFrame, RpcErrorCode, SessionEvent } from '@whale/contracts'
+import type {
+  CoreFrame,
+  RpcErrorCode,
+  SessionEvent,
+  SessionRecord,
+  SessionSummary
+} from '@whale/contracts'
 import { GAMMA_API } from './markets/polymarket/http'
 import type { AgentRunner } from './agent/service'
 import { createCore, type Core } from './runtime'
@@ -441,6 +447,99 @@ describe('session journal and resume', () => {
       expect(seen).toEqual([null, 'cli-1'])
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('starts a new conversation, which does not continue the Claude Code session of the old one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'whale-runtime-conversations-'))
+    try {
+      const seen: (string | null)[] = []
+      const peer = connect(
+        createCore({ journalFile: join(dir, 'sessions.db'), runner: turnRunner(seen) })
+      )
+      await peer.call('1', 'chat.send', { text: 'one' })
+      const started = (await peer.call('2', 'session.start', {})) as SessionRecord
+      expect(started.events).toEqual([])
+      await peer.call('3', 'chat.send', { text: 'two' })
+      // The turn in the new conversation starts a fresh Claude Code session; it does not
+      // resume the one the first conversation used.
+      expect(seen).toEqual([null, null])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('lists conversations and opens an earlier one again, continuing its Claude Code session', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'whale-runtime-conversations-'))
+    try {
+      const seen: (string | null)[] = []
+      const peer = connect(
+        createCore({ journalFile: join(dir, 'sessions.db'), runner: turnRunner(seen) })
+      )
+      await peer.call('1', 'chat.send', { text: 'first question' })
+      const first = (await peer.call('2', 'session.current', {})) as SessionRecord
+      await peer.call('3', 'session.start', {})
+      await peer.call('4', 'chat.send', { text: 'second question' })
+
+      const list = (await peer.call('5', 'session.list', {})) as { sessions: SessionSummary[] }
+      expect(list.sessions.map((conversation) => [conversation.title, conversation.id])).toEqual([
+        ['second question', expect.any(String)],
+        ['first question', first.session?.id]
+      ])
+
+      const reopened = (await peer.call('6', 'session.open', {
+        id: first.session!.id
+      })) as SessionRecord
+      expect(reopened.session?.id).toBe(first.session?.id)
+      expect(reopened.events.map((event) => event.type)).toEqual([
+        'user.message',
+        'message.text',
+        'turn.completed'
+      ])
+      expect(reopened.events[0]).toMatchObject({ text: 'first question' })
+      // Back in the first conversation, the next turn continues its Claude Code session.
+      await peer.call('7', 'chat.send', { text: 'and again' })
+      expect(seen).toEqual([null, null, 'cli-1'])
+      const after = (await peer.call('8', 'session.list', {})) as { sessions: SessionSummary[] }
+      expect(after.sessions.map((conversation) => conversation.title)).toEqual([
+        'first question',
+        'second question'
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses to change conversations while a turn is running', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const peer = connect(createCore({ runner: scripted(async () => gate) }))
+    const turn = peer.call('1', 'chat.send', { text: 'hi' })
+    await vi.waitFor(async () =>
+      expect(((await peer.call('2', 'app.getStatus')) as { turn: string }).turn).toBe('running')
+    )
+    // A turn's events are recorded in the conversation that is current at that moment, so
+    // the current conversation must not change until the turn is over.
+    await expect(peer.call('3', 'session.start', {})).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(peer.call('4', 'session.open', { id: 'any' })).rejects.toMatchObject({
+      code: 'unavailable'
+    })
+    release()
+    await turn
+    expect(await peer.call('5', 'session.start', {})).toMatchObject({ events: [] })
+  })
+
+  it('refuses a conversation that does not exist, and every conversation method from main', async () => {
+    const peer = connect(createCore())
+    await expect(peer.call('1', 'session.open', { id: 'nope' })).rejects.toMatchObject({
+      code: 'not_found'
+    })
+    for (const method of ['session.start', 'session.list', 'session.open', 'session.current']) {
+      await expect(peer.call('2', method, { id: 'x' }, 'main')).rejects.toMatchObject({
+        code: 'forbidden'
+      })
     }
   })
 
