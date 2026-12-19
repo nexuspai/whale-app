@@ -7,6 +7,7 @@ import {
   createLatest,
   day,
   failureKind,
+  failureOf,
   ladder,
   shares,
   singleLine,
@@ -60,6 +61,10 @@ describe('day and clock', () => {
     expect(day('not a date')).toBe('')
   })
 
+  it('names the day of a timestamp too', () => {
+    expect(day(Date.UTC(2027, 6, 1, 12))).toBe('Jul 1, 2027')
+  })
+
   it('shows the time a book was read', () => {
     expect(clock(Date.UTC(2026, 11, 19, 14, 3, 4))).toMatch(/^\d{2}:\d{2}:\d{2} (AM|PM)$/)
   })
@@ -100,6 +105,15 @@ describe('failureKind', () => {
     expect(failureKind(new WhaleError('not_found', 'market not found'))).toBe('gone')
     expect(failureKind(new WhaleError('internal', 'internal error'))).toBe('failed')
     expect(failureKind(new TypeError('boom'))).toBe('failed')
+  })
+})
+
+describe('failureOf', () => {
+  it('sees a refusal while a turn runs, a conversation that is gone, and everything else', () => {
+    expect(failureOf(new WhaleError('unavailable', 'a turn is already running'))).toBe('busy')
+    expect(failureOf(new WhaleError('not_found', 'no such conversation'))).toBe('gone')
+    expect(failureOf(new WhaleError('internal', 'internal error'))).toBe('failed')
+    expect(failureOf(new TypeError('boom'))).toBe('failed')
   })
 })
 

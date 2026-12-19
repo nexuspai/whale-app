@@ -85,6 +85,10 @@ export async function runSmoke(deps: {
       if (!(report.markets as { pass: boolean }).pass) {
         code = 1
       }
+      report.conversations = await checkConversations(window, deps.scripted.opened)
+      if (!(report.conversations as { pass: boolean }).pass) {
+        code = 1
+      }
     }
 
     if (process.env['WHALE_SMOKE_CHAT'] === '1') {
@@ -418,8 +422,9 @@ async function checkMarkets(
   await page(
     `[...document.querySelectorAll('.market-actions button')].find((b) => b.textContent.includes('Ask about')).click()`
   )
+  // Back in the conversation, and only the conversation: exactly one view is in front.
   const asked = (await page(`(() => ({
-    back: !document.querySelector('.view').hidden,
+    back: !document.querySelector('.view').hidden && document.querySelector('.markets').hidden,
     draft: document.querySelector('.composer textarea').value
   }))()`)) as { back: boolean; draft: string }
   const question = dom.question
@@ -448,6 +453,84 @@ async function checkMarkets(
     cardAdded,
     draft: asked.draft
   }
+}
+
+/**
+ * Conversations, as a reader uses them: open the menu, start a new conversation, open the
+ * menu again, come back to the one before, and find everything still there and still working.
+ */
+async function checkConversations(
+  window: BrowserWindow,
+  opened: string[]
+): Promise<Record<string, unknown>> {
+  const page = (script: string) => window.webContents.executeJavaScript(script)
+  const menuIsOpen = `document.querySelector('.menu')?.matches(':popover-open') ?? false`
+  const titles = async () =>
+    (await page(
+      `[...document.querySelectorAll('.menu .entry .title')].map((node) => node.textContent)`
+    )) as string[]
+  const openMenu = async () => {
+    await page(`document.querySelector('.sessions').click()`)
+    return waitForPage(window, menuIsOpen, 5_000)
+  }
+  const firstOpen = await openMenu()
+  const listed = await waitForPage(
+    window,
+    `document.querySelectorAll('.menu .entry').length === 1`,
+    10_000
+  )
+  const before = await titles()
+  await page(`document.querySelector('.menu [data-action="new"]').click()`)
+  const cleared = await waitForPage(
+    window,
+    `document.querySelectorAll('.thread .item').length === 0 && !(${menuIsOpen})`,
+    10_000
+  )
+  const secondOpen = await openMenu()
+  const two = await waitForPage(
+    window,
+    `document.querySelectorAll('.menu .entry').length === 2`,
+    10_000
+  )
+  const after = await titles()
+  // The menu sits under its button, inside the window.
+  const placed = (await page(`(() => {
+    const menu = document.querySelector('.menu').getBoundingClientRect()
+    const button = document.querySelector('.sessions').getBoundingClientRect()
+    return menu.width > 0 && menu.top >= button.bottom && menu.left >= 0 && menu.right <= innerWidth
+  })()`)) as boolean
+  await shots(window, 'conversations')
+  await page(`document.querySelector('.menu .entry[data-current="false"]').click()`)
+  const restored = await waitForPage(
+    window,
+    `document.querySelectorAll('.thread .item.user').length === 1 &&
+      document.querySelectorAll('.thread .item.approval').length === 2 &&
+      document.querySelectorAll('.thread .item.link').length === 2 &&
+      !(${menuIsOpen})`,
+    10_000
+  )
+  // A card in the conversation that was left still opens.
+  const count = opened.length
+  await page(`document.querySelectorAll('.thread .item.link button')[1].click()`)
+  const deadline = Date.now() + 5_000
+  while (Date.now() < deadline && opened.length === count) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  const pass =
+    firstOpen &&
+    listed &&
+    before.length === 1 &&
+    before[0] === 'scripted' &&
+    cleared &&
+    secondOpen &&
+    two &&
+    after.length === 2 &&
+    after[0] === 'Empty conversation' &&
+    after[1] === 'scripted' &&
+    placed &&
+    restored &&
+    opened.length === count + 1
+  return { pass, firstOpen, listed, before, cleared, secondOpen, two, after, placed, restored }
 }
 
 async function checkRestart(core: CoreClient): Promise<{ pass: boolean; seconds: number | null }> {

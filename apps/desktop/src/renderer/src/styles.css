@@ -237,6 +237,102 @@ button.primary:hover:not(:disabled) {
   box-shadow: 0 1px 2px oklch(20% 0.02 250 / 0.14);
 }
 
+/* The list of conversations. Its menu is the browser's own popover, placed under the button. */
+.sessions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: none;
+  border-color: transparent;
+}
+
+.sessions:hover:not(:disabled),
+.sessions[data-open='true'] {
+  color: var(--ink);
+  background: var(--inset);
+}
+
+.menu {
+  width: min(22rem, calc(100vw - 24px));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.menu:popover-open {
+  inset: auto;
+  margin: 0;
+}
+
+.menu-new {
+  width: 100%;
+  margin: 0 0 4px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.menu-state {
+  margin: 8px;
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+.menu-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu .entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.menu .entry:hover:not(:disabled) {
+  background: var(--inset);
+}
+
+.menu .entry[data-current='true'],
+.menu .entry[data-current='true']:hover:not(:disabled) {
+  color: var(--amber-ink);
+  background: none;
+}
+
+.menu .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu .when {
+  flex: none;
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
 .config {
   display: flex;
   align-items: center;

@@ -42,9 +42,9 @@ export function shares(amount: number): string {
   return countFormat.format(amount)
 }
 
-/** The day of an ISO date, or an empty string when there is none or it cannot be read. */
-export function day(iso: string | null): string {
-  if (!iso) {
+/** The day of an ISO date or a timestamp, or an empty string when there is none or it cannot be read. */
+export function day(iso: string | number | null): string {
+  if (iso === null) {
     return ''
   }
   const date = new Date(iso)
@@ -80,6 +80,19 @@ export function failureKind(error: unknown): 'unreachable' | 'gone' | 'failed' {
   if (error instanceof WhaleError) {
     if (error.code === 'unavailable') {
       return 'unreachable'
+    }
+    if (error.code === 'not_found') {
+      return 'gone'
+    }
+  }
+  return 'failed'
+}
+
+/** Why changing conversations did not work, for the reader. */
+export function failureOf(error: unknown): 'busy' | 'gone' | 'failed' {
+  if (error instanceof WhaleError) {
+    if (error.code === 'unavailable') {
+      return 'busy'
     }
     if (error.code === 'not_found') {
       return 'gone'

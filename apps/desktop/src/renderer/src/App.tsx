@@ -5,6 +5,7 @@ import type {
   ClaudeStatus,
   MarketSummary,
   SessionEvent,
+  SessionRecord,
   TurnError
 } from '@whale/contracts'
 import { api, bridge, WhaleError } from './api'
@@ -13,6 +14,7 @@ import { SafeMarkdown } from './markdown'
 import { itemReducer, type Decision, type Item } from './model'
 import { Markets } from './Markets'
 import { Onboarding } from './Onboarding'
+import { Sessions } from './Sessions'
 import { isNearBottom } from './scroll'
 import { approvalBody, displayToolName } from './labels'
 import { singleLine } from './format'
@@ -39,6 +41,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [pinned, setPinned] = useState(true)
   const [view, setView] = useState<View>('chat')
+  // Which conversation is on screen; core refuses to change it while a turn is running.
+  const [currentId, setCurrentId] = useState<string | null>(null)
   const thread = useRef<HTMLElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
 
@@ -62,6 +66,7 @@ export default function App() {
       // The journal is the transcript's source of truth; the live events only add to it.
       const restored = await api.call('session.current', {})
       dispatch({ type: 'restore', events: restored.events })
+      setCurrentId(restored.session?.id ?? null)
     } catch {
       // Leave the conversation as it is; core may still be starting.
     }
@@ -159,6 +164,15 @@ export default function App() {
     }
   }
 
+  // Another conversation, or a new one, is now the one on screen.
+  const show = (record: SessionRecord) => {
+    dispatch({ type: 'restore', events: record.events })
+    setCurrentId(record.session?.id ?? null)
+    setNotice(null)
+    setPinned(true)
+    setView('chat')
+  }
+
   // From the Markets view: a question about one market, already named, for the reader to finish.
   const ask = (market: MarketSummary) => {
     setText(
@@ -221,6 +235,7 @@ export default function App() {
             {translate('app.view.markets')}
           </button>
         </nav>
+        <Sessions currentId={currentId} blocked={busy || turn === 'unknown'} onShow={show} />
         <label className="config" title={translate(`app.settings.${claudeConfig}Hint`)}>
           <span>{translate('app.settings.label')}</span>
           <select
@@ -348,7 +363,7 @@ export default function App() {
           <p className="footnote">{translate('app.footnote')}</p>
         </div>
       </div>
-      <Markets onAsk={ask} />
+      <Markets onAsk={ask} hidden={view !== 'markets'} />
     </div>
   )
 }

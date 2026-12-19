@@ -60,6 +60,16 @@
       "network": "Claude Code could not reach its service. Check your connection and try again.",
       "max_turns": "Claude stopped after too many steps. Ask a narrower question.",
       "unknown": "That turn failed. Please try again."
+    },
+    "conversations": "Conversations",
+    "newConversation": "New conversation",
+    "emptyConversation": "Empty conversation",
+    "loading": "Loading…",
+    "noConversations": "No conversations yet.",
+    "sessions": {
+      "busy": "Wait for the answer to finish, then change conversations.",
+      "gone": "That conversation is no longer there.",
+      "failed": "That did not work. Please try again."
     }
   },
   "markets": {

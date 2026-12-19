@@ -29,7 +29,14 @@ const PRESETS = ['one', 'two', 'three', 'four', 'five'] as const
  * this view has no link and no image, and the one button that leaves the app goes through the
  * same link card as the conversation does.
  */
-export function Markets({ onAsk }: { onAsk: (market: MarketSummary) => void }) {
+export function Markets({
+  onAsk,
+  hidden = false
+}: {
+  onAsk: (market: MarketSummary) => void
+  /** True while the conversation is in front. What was searched for is kept for next time. */
+  hidden?: boolean
+}) {
   const { t: translate } = useTranslation()
   const [input, setInput] = useState('')
   // The query the results on screen belong to.
@@ -168,7 +175,7 @@ export function Markets({ onAsk }: { onAsk: (market: MarketSummary) => void }) {
   const searchError = search === 'unreachable' ? 'unreachable' : 'search'
 
   return (
-    <section className="markets" aria-label={translate('app.view.markets')}>
+    <section className="markets" aria-label={translate('app.view.markets')} hidden={hidden}>
       <form
         className="market-search"
         onSubmit={(event) => {
