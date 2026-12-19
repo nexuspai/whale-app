@@ -2,7 +2,9 @@ import {
   conditionIdSchema,
   type MarketLink,
   type MarketSummary,
-  type OrderBook
+  type OrderBook,
+  type PriceRange,
+  type PriceSeries
 } from '@whale/contracts'
 import { LinkRegistry } from '../links/registry'
 import { RpcFailure } from '../rpc/dispatcher'
@@ -38,6 +40,10 @@ export class MarketService {
 
   async orderbook(conditionId: string): Promise<OrderBook> {
     return this.source.orderbook(await this.market(conditionId))
+  }
+
+  async history(conditionId: string, range: PriceRange): Promise<PriceSeries[]> {
+    return this.source.history(await this.market(conditionId), range)
   }
 
   async link(conditionId: string): Promise<MarketLink> {

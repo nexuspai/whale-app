@@ -49,3 +49,29 @@ export const orderBookSchema = z
 
 export type MarketSummary = z.infer<typeof marketSummarySchema>
 export type OrderBook = z.infer<typeof orderBookSchema>
+
+/** How far back a price chart looks. */
+export const priceRangeSchema = z.enum(['1d', '1w', '1m', 'all'])
+export type PriceRange = z.infer<typeof priceRangeSchema>
+
+/** The price of one outcome at one moment. `t` is in milliseconds since the epoch, `p` from 0 to 1. */
+export const pricePointSchema = z
+  .object({ t: z.number().int().nonnegative(), p: z.number().min(0).max(1) })
+  .strict()
+
+/** The prices of one outcome over a range, oldest first. Already thinned to what a chart draws. */
+export const priceSeriesSchema = z
+  .object({ name: z.string(), points: z.array(pricePointSchema) })
+  .strict()
+
+export const priceHistorySchema = z
+  .object({
+    conditionId: conditionIdSchema,
+    range: priceRangeSchema,
+    /** One for every outcome of the market, in the market's order. Empty when nothing traded. */
+    outcomes: z.array(priceSeriesSchema)
+  })
+  .strict()
+export type PriceHistory = z.infer<typeof priceHistorySchema>
+export type PriceSeries = z.infer<typeof priceSeriesSchema>
+export type PricePoint = z.infer<typeof pricePointSchema>

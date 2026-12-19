@@ -155,6 +155,32 @@ describe('caller scopes', () => {
     }
   })
 
+  it('gives the window a price history to draw: thinned points between 0 and 1', () => {
+    expect(RPC_METHODS['market.history'].callers).toEqual(['ui'])
+    expect(isUiRpcMethod('market.history')).toBe(true)
+    const params = RPC_METHODS['market.history'].params
+    // A week by default.
+    expect(params.parse({ conditionId: FIRST })).toEqual({ conditionId: FIRST, range: '1w' })
+    expect(params.safeParse({ conditionId: FIRST, range: '1y' }).success).toBe(false)
+    expect(params.safeParse({ conditionId: FIRST, tokenId: '1' }).success).toBe(false)
+    const history = RPC_METHODS['market.history'].result
+    const good = {
+      conditionId: FIRST,
+      range: '1w',
+      outcomes: [{ name: 'Yes', points: [{ t: 1, p: 0.5 }] }]
+    }
+    expect(history.safeParse(good).success).toBe(true)
+    for (const bad of [
+      { ...good, outcomes: [{ name: 'Yes', points: [{ t: 1, p: 1.5 }] }] },
+      { ...good, outcomes: [{ name: 'Yes', points: [{ t: -1, p: 0.5 }] }] },
+      { ...good, outcomes: [{ name: 'Yes', points: [{ t: 1, p: 0.5, extra: true }] }] },
+      { ...good, outcomes: [{ name: 'Yes' }] },
+      { ...good, outcomes: [{ name: 'Yes', points: [] }], url: GOOD }
+    ]) {
+      expect(history.safeParse(bad).success).toBe(false)
+    }
+  })
+
   it('lets the UI call exactly the methods declared for it', () => {
     for (const [method, spec] of Object.entries(RPC_METHODS)) {
       expect(isUiRpcMethod(method)).toBe((spec.callers as readonly string[]).includes('ui'))

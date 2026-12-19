@@ -1,0 +1,7 @@
+{
+  "error": "bucket_seconds must be at least 600 for this interval",
+  "code": "invalid_request",
+  "parameter": "bucket_seconds",
+  "retryable": false,
+  "trace_id": "5aaf5c05b69c4ad7bebc33922a3bf671"
+}

@@ -2,6 +2,8 @@ import { MarketDataError } from '../types'
 
 export const GAMMA_API = 'https://gamma-api.polymarket.com'
 export const CLOB_API = 'https://clob.polymarket.com'
+/** Where Polymarket keeps price history. The CLOB's own prices-history endpoint was retired. */
+export const DATA_API = 'https://data-api.polymarket.com'
 
 export type FetchLike = typeof fetch
 

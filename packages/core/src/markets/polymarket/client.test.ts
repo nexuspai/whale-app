@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MarketDataError } from '../types'
 import { PolymarketClient } from './client'
-import { GAMMA_API, CLOB_API } from './http'
+import { CLOB_API, DATA_API, GAMMA_API } from './http'
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../../../test/fixtures/polymarket/${name}.json`, import.meta.url), 'utf8')
@@ -138,6 +138,127 @@ describe('PolymarketClient.orderbook', () => {
       tickSize: 0.001
     })
     expect(book.outcomes[1]?.bestBid).toBeNull()
+  })
+})
+
+describe('PolymarketClient.history', () => {
+  const market = {
+    summary: { conditionId: FIRST, outcomes: [{ name: 'Yes' }, { name: 'No' }] },
+    tokenIds: ['111', '222']
+  } as never
+  const historyUrl = (token: string, interval: string, bucket: number) =>
+    `${DATA_API}/v2/prices-history?token_id=${token}&interval=${interval}&bucket_seconds=${bucket}`
+  const oneToken = (tokenId: string) =>
+    ({ summary: { conditionId: FIRST, outcomes: [{ name: 'Yes' }] }, tokenIds: [tokenId] }) as never
+  const yesWeek = historyUrl('111', '1w', 10800)
+  const noWeek = historyUrl('222', '1w', 10800)
+
+  it('reads one series per outcome, oldest first, with times in milliseconds', async () => {
+    const calls: string[] = []
+    const client = new PolymarketClient(
+      fakeFetch(
+        {
+          [yesWeek]: JSON.parse(fixture('history-yes-1w')),
+          [noWeek]: JSON.parse(fixture('history-no-1w'))
+        },
+        calls
+      )
+    )
+    const series = await client.history(market, '1w')
+    expect(calls).toEqual([`GET ${yesWeek}`, `GET ${noWeek}`])
+    expect(series.map((one) => [one.name, one.points.length])).toEqual([
+      ['Yes', 44],
+      ['No', 44]
+    ])
+    expect(series[0]?.points[0]).toEqual({ t: 1797076800000, p: 0.0125 })
+    expect(series[0]?.points.at(-1)).toEqual({ t: 1797556390000, p: 0.0105 })
+    for (const one of series) {
+      const times = one.points.map((point) => point.t)
+      expect([...times].sort((a, b) => a - b)).toEqual(times)
+    }
+  })
+
+  it('asks for buckets a chart can draw, wider the further back it looks', async () => {
+    const calls: string[] = []
+    const client = new PolymarketClient(
+      fakeFetch({}, calls, () => new Response('{"data":[]}', { status: 200 }))
+    )
+    for (const [range, interval, bucket] of [
+      ['1d', '1d', 1800],
+      ['1w', '1w', 10800],
+      ['1m', '1m', 43200],
+      ['all', 'max', 43200]
+    ] as const) {
+      await client.history(market, range)
+      expect(
+        calls.filter((call) => call.includes(`interval=${interval}&bucket_seconds=${bucket}`))
+      ).toHaveLength(2)
+    }
+  })
+
+  it('gives an empty series when nothing traded in the range', async () => {
+    const client = new PolymarketClient(
+      fakeFetch(
+        {
+          [historyUrl('111', '1d', 1800)]: JSON.parse(fixture('history-yes-1d')),
+          [historyUrl('222', '1d', 1800)]: JSON.parse(fixture('history-yes-1d'))
+        },
+        []
+      )
+    )
+    expect((await client.history(market, '1d')).map((one) => one.points)).toEqual([[], []])
+  })
+
+  it('thins a long history to what a chart draws, and keeps both of its ends', async () => {
+    const all = historyUrl('111', 'max', 43200)
+    const recorded = JSON.parse(fixture('history-yes-all'))
+    expect(recorded.data).toHaveLength(436)
+    const client = new PolymarketClient(
+      fakeFetch({ [all]: recorded, [historyUrl('222', 'max', 43200)]: recorded }, [])
+    )
+    const [series] = await client.history(market, 'all')
+    expect(series?.points.length).toBeLessThanOrEqual(200)
+    expect(series?.points.length).toBeGreaterThanOrEqual(100)
+    expect(series?.points[0]).toEqual({ t: 1778716800000, p: 0.23 })
+    expect(series?.points.at(-1)).toEqual({ t: 1797556390000, p: 0.0105 })
+    // The highest price of the whole history is still in it.
+    expect(Math.max(...series!.points.map((point) => point.p))).toBe(0.23)
+  })
+
+  it('drops what is not a price, orders what the API sends in any order, and keeps the last of a moment', async () => {
+    const body = {
+      data: [
+        { timestamp: 200, price: 0.5 },
+        { timestamp: 100, price: 0.4 },
+        { timestamp: 150, price: 1.5 },
+        { timestamp: 300, price: 'abc' },
+        { timestamp: null, price: 0.5 },
+        { timestamp: 250, price: 0.6 },
+        { timestamp: 250, price: 0.7 },
+        'not a point'
+      ]
+    }
+    const client = new PolymarketClient(
+      fakeFetch({}, [], () => new Response(JSON.stringify(body), { status: 200 }))
+    )
+    const [series] = await client.history(oneToken('111'), '1w')
+    expect(series?.points).toEqual([
+      { t: 100000, p: 0.4 },
+      { t: 200000, p: 0.5 },
+      { t: 250000, p: 0.7 }
+    ])
+  })
+
+  it('returns nothing for a response that is not a history', async () => {
+    const refused = new PolymarketClient(
+      fakeFetch({}, [], () => new Response(fixture('history-bad-request'), { status: 400 }))
+    )
+    await expect(refused.history(oneToken('111'), '1w')).rejects.toBeInstanceOf(MarketDataError)
+    const odd = new PolymarketClient(
+      fakeFetch({}, [], () => new Response('{"data":"everything"}', { status: 200 }))
+    )
+    const [series] = await odd.history(oneToken('111'), '1w')
+    expect(series?.points).toEqual([])
   })
 })
 

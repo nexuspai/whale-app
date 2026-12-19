@@ -3,7 +3,8 @@ import {
   isValidEventSlug,
   orderLevelSchema,
   type MarketSummary,
-  type OrderBook
+  type OrderBook,
+  type PricePoint
 } from '@whale/contracts'
 import { z } from 'zod'
 import type { FetchedMarket } from '../types'
@@ -212,4 +213,54 @@ export function parseOrderBook(
     minOrderSize: nonNegativeNumber(parsed.data.min_order_size) || null,
     tickSize: nonNegativeNumber(parsed.data.tick_size) || null
   }
+}
+
+// The data API's price history, captured from the live service on 2026-12-19. Points come
+// oldest first, each in its bucket; the last one is the latest trade itself.
+const dataApiPointSchema = z.object({ timestamp: z.unknown(), price: z.unknown() }).passthrough()
+const dataApiHistorySchema = z.object({ data: z.array(z.unknown()) }).passthrough()
+
+/** The most points a chart is given. Beyond this the history is thinned, evenly. */
+const MAX_POINTS = 200
+
+function finite(value: unknown): number | null {
+  const number = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN
+  return Number.isFinite(number) ? number : null
+}
+
+/**
+ * Turns a price history response into points a chart can draw, oldest first: a moment that
+ * arrives twice keeps its last price, a point that is not a price is dropped, and a long
+ * history is thinned evenly with both of its ends kept. Anything that is not a history
+ * gives an empty list rather than a guess.
+ */
+export function parsePriceHistory(payload: unknown): PricePoint[] {
+  const parsed = dataApiHistorySchema.safeParse(payload)
+  if (!parsed.success) {
+    return []
+  }
+  const byTime = new Map<number, number>()
+  for (const raw of parsed.data.data) {
+    const point = dataApiPointSchema.safeParse(raw)
+    if (!point.success) {
+      continue
+    }
+    const timestamp = finite(point.data.timestamp)
+    const price = finite(point.data.price)
+    if (timestamp === null || price === null || timestamp < 0 || price < 0 || price > 1) {
+      continue
+    }
+    byTime.set(Math.round(timestamp * 1000), price)
+  }
+  const ordered = [...byTime].sort((a, b) => a[0] - b[0]).map(([t, p]) => ({ t, p }))
+  if (ordered.length <= MAX_POINTS) {
+    return ordered
+  }
+  const step = Math.ceil(ordered.length / (MAX_POINTS - 2))
+  const kept = ordered.filter((_, index) => index % step === 0)
+  const last = ordered[ordered.length - 1]!
+  if (kept[kept.length - 1] !== last) {
+    kept.push(last)
+  }
+  return kept
 }

@@ -1,7 +1,19 @@
-import type { OrderBook } from '@whale/contracts'
+import type { OrderBook, PriceRange, PriceSeries } from '@whale/contracts'
 import type { FetchedMarket, MarketDataSource } from '../types'
-import { CLOB_API, GAMMA_API, getJson, type FetchLike } from './http'
-import { parseMarketLookupResponse, parseOrderBook, parseSearchResponse } from './parse'
+import { CLOB_API, DATA_API, GAMMA_API, getJson, type FetchLike } from './http'
+import {
+  parseMarketLookupResponse,
+  parseOrderBook,
+  parsePriceHistory,
+  parseSearchResponse
+} from './parse'
+
+/**
+ * How finely a range is read. Left to itself the service returns five-minute points, over a
+ * thousand for a week: more than a small chart can draw. These widths keep every range under
+ * about sixty points. A day at half an hour is sparse enough to be empty on a quiet market.
+ */
+const BUCKETS: Record<PriceRange, number> = { '1d': 1800, '1w': 10800, '1m': 43200, all: 43200 }
 
 /**
  * Read-only access to Polymarket's public market data. It only ever issues GET requests to
@@ -33,5 +45,22 @@ export class PolymarketClient implements MarketDataSource {
       .map((_, index) => parseOrderBook(market, books, index))
       .filter((outcome) => outcome !== null)
     return { conditionId: market.summary.conditionId, outcomes }
+  }
+
+  async history(market: FetchedMarket, range: PriceRange): Promise<PriceSeries[]> {
+    // "all" is the whole life of the market, which the service calls "max".
+    const interval = range === 'all' ? 'max' : range
+    const responses = await Promise.all(
+      market.tokenIds.map((tokenId) =>
+        getJson(
+          `${DATA_API}/v2/prices-history?token_id=${encodeURIComponent(tokenId)}&interval=${interval}&bucket_seconds=${BUCKETS[range]}`,
+          { fetch: this.fetch }
+        )
+      )
+    )
+    return responses.map((payload, index) => ({
+      name: market.summary.outcomes[index]?.name ?? `Outcome ${index + 1}`,
+      points: parsePriceHistory(payload)
+    }))
   }
 }

@@ -10,7 +10,7 @@ import type {
   SessionRecord,
   SessionSummary
 } from '@whale/contracts'
-import { GAMMA_API } from './markets/polymarket/http'
+import { DATA_API, GAMMA_API } from './markets/polymarket/http'
 import type { AgentRunner } from './agent/service'
 import { createCore, type Core } from './runtime'
 
@@ -292,6 +292,46 @@ describe('core over a real message channel', () => {
     ).rejects.toMatchObject({
       code: 'not_found'
     })
+  })
+
+  it('gives the window the price history of a market, one series per outcome, and only to the window', async () => {
+    const history = `${DATA_API}/v2/prices-history`
+    const peer = connect(
+      createCore({
+        fetch: fetchWith({
+          ...fixtures,
+          [`${history}?token_id=66978283296201729156011778181685232128845704002364165961550702560777069065938&interval=1w&bucket_seconds=10800`]:
+            JSON.parse(
+              readFileSync(
+                new URL('../test/fixtures/polymarket/history-yes-1w.json', import.meta.url),
+                'utf8'
+              )
+            ),
+          [`${history}?token_id=53740243536528684702793012157848138286775243712655602201758957636071953867495&interval=1w&bucket_seconds=10800`]:
+            JSON.parse(
+              readFileSync(
+                new URL('../test/fixtures/polymarket/history-no-1w.json', import.meta.url),
+                'utf8'
+              )
+            )
+        })
+      })
+    )
+    const found = (await peer.call('1', 'market.history', { conditionId: FIRST })) as {
+      range: string
+      outcomes: { name: string; points: unknown[] }[]
+    }
+    expect(found.range).toBe('1w')
+    expect(found.outcomes.map((one) => [one.name, one.points.length])).toEqual([
+      ['Yes', 44],
+      ['No', 44]
+    ])
+    await expect(peer.call('2', 'market.history', { conditionId: MISSING })).rejects.toMatchObject({
+      code: 'not_found'
+    })
+    await expect(
+      peer.call('3', 'market.history', { conditionId: FIRST }, 'main')
+    ).rejects.toMatchObject({ code: 'forbidden' })
   })
 
   it('reports a Polymarket outage as unavailable', async () => {

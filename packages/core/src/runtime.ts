@@ -132,6 +132,12 @@ export function createCore(deps: CoreDeps = {}): Core {
     'market.search': (params) =>
       fromPolymarket(async () => ({ markets: await market.search(params.query, params.limit) })),
     'market.orderbook': (params) => fromPolymarket(() => market.orderbook(params.conditionId)),
+    'market.history': (params) =>
+      fromPolymarket(async () => ({
+        conditionId: params.conditionId,
+        range: params.range,
+        outcomes: await market.history(params.conditionId, params.range)
+      })),
     'market.showLink': (params) =>
       fromPolymarket(async () => {
         const link = await market.link(params.conditionId)

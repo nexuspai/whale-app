@@ -7,7 +7,13 @@ import {
   sessionSummarySchema
 } from './events'
 import { marketLinkSchema } from './link'
-import { conditionIdSchema, marketSummarySchema, orderBookSchema } from './market'
+import {
+  conditionIdSchema,
+  marketSummarySchema,
+  orderBookSchema,
+  priceHistorySchema,
+  priceRangeSchema
+} from './market'
 import { settingsPatchSchema, settingsSchema } from './settings'
 
 /**
@@ -140,6 +146,12 @@ export const RPC_METHODS = {
     z.object({ conditionId: conditionIdSchema }).strict(),
     orderBookSchema
   ),
+  // Prices over a range, for the chart in the Markets view.
+  'market.history': method(
+    ['ui'],
+    z.object({ conditionId: conditionIdSchema, range: priceRangeSchema.default('1w') }).strict(),
+    priceHistorySchema
+  ),
   // A card for a market the reader picked in the Markets view. Core issues it exactly as the
   // agent's tool does (the URL is built from the slug Polymarket returned and stays inside
   // core) and returns it without a URL.
@@ -199,6 +211,7 @@ export const UI_RPC_METHODS = [
   'approval.respond',
   'market.search',
   'market.orderbook',
+  'market.history',
   'market.showLink',
   'session.current',
   'session.start',
