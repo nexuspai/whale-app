@@ -4,6 +4,7 @@ import type { MarketSummary, OrderBook, PriceHistory, PriceRange } from '@whale/
 import { api } from './api'
 import { cents, clock, createLatest, day, failureKind, ladder, shares, usd } from './format'
 import { PriceCharts } from './PriceCharts'
+import { openMarket } from './openMarket'
 
 const SEARCH_DELAY_MS = 350
 const RESULT_LIMIT = 12
@@ -230,10 +231,7 @@ export function Markets({
   const open = async (market: MarketSummary) => {
     setNotice(null)
     try {
-      // Core issues the card and puts it in the journal; the main process then opens it by
-      // id. The URL is built inside core and never reaches the renderer.
-      const { link } = await api.call('market.showLink', { conditionId: market.conditionId })
-      await api.openLink(link.linkId)
+      await openMarket(market.conditionId)
     } catch (error) {
       const kind = failureKind(error)
       setNotice(kind === 'failed' ? 'open' : kind)

@@ -30,6 +30,11 @@ const usdFormat = perLanguage(
     })
 )
 
+const moneyFormat = perLanguage(
+  (locale) =>
+    new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+)
+
 const countFormat = perLanguage(
   (locale) =>
     new Intl.NumberFormat(locale, {
@@ -79,6 +84,11 @@ export function cents(price: number): string {
 
 export function usd(amount: number): string {
   return usdFormat().format(amount)
+}
+
+/** An amount of money to the cent. USDC, which Polymarket pays in, is shown as dollars. */
+export function money(amount: number): string {
+  return moneyFormat().format(amount)
 }
 
 /** A number of shares, kept short. */

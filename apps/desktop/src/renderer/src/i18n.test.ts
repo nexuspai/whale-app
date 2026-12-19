@@ -120,7 +120,10 @@ const SAME_EVERYWHERE = new Set([
   'markets.preset.three',
   'markets.preset.four',
   'markets.preset.five',
-  'onboarding.pathPlaceholder'
+  'onboarding.pathPlaceholder',
+  'positions.addressPlaceholder',
+  'positions.gain',
+  'positions.loss'
 ])
 
 describe('Chinese', () => {

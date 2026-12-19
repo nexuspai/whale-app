@@ -33,7 +33,8 @@
     "view": {
       "label": "视图",
       "chat": "对话",
-      "markets": "市场"
+      "markets": "市场",
+      "positions": "持仓"
     },
     "language": {
       "label": "界面语言",
@@ -146,5 +147,37 @@
     "usePath": "使用这个路径",
     "pathMissing": "这个路径下没有 Claude Code。检查一下再试。",
     "searchAgain": "恢复自动查找"
+  },
+  "positions": {
+    "title": "你在 Polymarket 上的持仓",
+    "intro": "填入一个 Polymarket 钱包地址来关注它。Whale 从 Polymarket 的公开数据读取它持有什么：不签名，地址只保存在这台 Mac 上，除 Polymarket 外不发给任何地方。",
+    "addressLabel": "钱包地址",
+    "addressPlaceholder": "0x…",
+    "watch": "查看持仓",
+    "change": "更换地址",
+    "stop": "停止关注",
+    "invalid": "这不是钱包地址。钱包地址是 0x 加 40 位十六进制字符。",
+    "notSaved": "地址没能保存，请再试一次。",
+    "loading": "正在读取持仓…",
+    "updating": "正在更新…",
+    "failed": "没能读取持仓，请再试一次。",
+    "empty": "这个钱包目前没有持仓。",
+    "totalValue": "总市值 {{value}}",
+    "totalPnl": "较买入时 {{amount}}",
+    "gain": "+{{amount}}",
+    "loss": "−{{amount}}",
+    "flat": "没有变化",
+    "market": "市场",
+    "outcome": "结果",
+    "shares": "份额",
+    "boughtAt": "买入价",
+    "now": "现价",
+    "value": "市值",
+    "pnl": "盈亏",
+    "redeemable": "已获胜，可赎回",
+    "notBought": "非买入",
+    "limit": "最多显示市值最大的 100 个持仓。",
+    "readAt": "读取于 {{time}}",
+    "refresh": "刷新"
   }
 }

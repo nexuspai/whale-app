@@ -101,6 +101,10 @@ export async function runSmoke(deps: {
     if (!(report.language as { pass: boolean }).pass) {
       code = 1
     }
+    report.positions = await checkPositions(window, core)
+    if (!(report.positions as { pass: boolean }).pass) {
+      code = 1
+    }
 
     if (deps.scripted) {
       // The conversation is left in Chinese from here on, so its cards and menus are seen in
@@ -681,6 +685,57 @@ async function checkLanguage(
     english.view === 'Markets' &&
     english.leaked.length === 0
   return { pass, chinese, english: english.view, saved }
+}
+
+/**
+ * The Positions view, as a reader uses it: open it, be refused an address that is not one,
+ * watch a wallet that holds nothing, find that said plainly, and stop watching it.
+ */
+async function checkPositions(
+  window: BrowserWindow,
+  core: CoreClient
+): Promise<Record<string, unknown>> {
+  const page = (script: string) => window.webContents.executeJavaScript(script)
+  const view = `document.querySelector('.positions')`
+  const type = (value: string) =>
+    page(`(() => {
+      const input = document.querySelector('.positions-form input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.form.requestSubmit()
+      return true
+    })()`)
+  await page(`document.querySelectorAll('.switch button')[2].click()`)
+  const shown = await page(
+    `!${view}.hidden && document.querySelector('.view').hidden && document.querySelector('.markets').hidden`
+  )
+  await shots(window, 'positions-start')
+  await type('0x123')
+  const refused = await waitForPage(window, `!!document.querySelector('.positions .notice')`, 5_000)
+  // A well-formed address that holds nothing. Not the zero address: Polymarket refuses that
+  // one, because it is one of its own contracts.
+  const EMPTY = '0x1234567890abcdef1234567890abcdef12345678'
+  await type(EMPTY)
+  const watching = await waitForPage(window, `${view}.dataset.state !== 'intro'`, 10_000)
+  const empty = await waitForPage(window, `${view}.dataset.state === 'empty'`, 20_000)
+  await shots(window, 'positions-empty')
+  const media = await page(
+    `${view}.querySelectorAll('a, [href], img, picture, image, iframe, script, object, embed, use, foreignObject').length`
+  )
+  await page(`document.querySelector('.positions-bar button').click()`)
+  const stopped = await waitForPage(window, `${view}.dataset.state === 'intro'`, 10_000)
+  await page(`document.querySelectorAll('.switch button')[0].click()`)
+  const saved = (await core.request('settings.get', {}, 'main')).watchAddress
+  const pass =
+    shown &&
+    refused &&
+    watching &&
+    empty &&
+    media === 0 &&
+    stopped &&
+    // Refused before it reached the settings, and forgotten when the reader stopped watching.
+    saved === null
+  return { pass, shown, refused, watching, empty, media, stopped, saved }
 }
 
 async function checkRestart(core: CoreClient): Promise<{ pass: boolean; seconds: number | null }> {

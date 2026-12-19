@@ -14,6 +14,7 @@ import { applyLanguage, resolveLanguage, t } from './i18n'
 import { SafeMarkdown } from './markdown'
 import { itemReducer, type Decision, type Item } from './model'
 import { Markets } from './Markets'
+import { Positions } from './Positions'
 import { Onboarding } from './Onboarding'
 import { Sessions } from './Sessions'
 import { isNearBottom } from './scroll'
@@ -21,7 +22,7 @@ import { approvalBody, displayToolName } from './labels'
 import { singleLine } from './format'
 
 type Turn = 'idle' | 'running' | 'unknown'
-type View = 'chat' | 'markets'
+type View = 'chat' | 'markets' | 'positions'
 type CoreState = 'starting' | 'ready' | 'stopped'
 type Claude = ClaudeStatus | null
 
@@ -38,6 +39,8 @@ export default function App() {
   const [claude, setClaude] = useState<Claude>(null)
   const [claudeConfig, setClaudeConfig] = useState<ClaudeConfig>('harness')
   const [claudePath, setClaudePath] = useState<string | null>(null)
+  // The Polymarket wallet whose holdings the Positions view reads; null while none is watched.
+  const [watchAddress, setWatchAddress] = useState<string | null>(null)
   const [language, setLanguage] = useState<Language>('system')
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
@@ -61,6 +64,7 @@ export default function App() {
       const settings = await api.call('settings.get', {})
       setClaudeConfig(settings.claudeConfig)
       setClaudePath(settings.claudePath)
+      setWatchAddress(settings.watchAddress)
       setLanguage(settings.language)
       // The language last shown may differ from what was saved meanwhile; core is right.
       applyLanguage(resolveLanguage(settings.language, navigator.languages))
@@ -169,6 +173,19 @@ export default function App() {
     }
   }
 
+  // Watching another wallet, or none. The reader sees the change at once; if core refuses
+  // it, the old one comes back and the view says so.
+  const watch = async (next: string | null) => {
+    const previous = watchAddress
+    setWatchAddress(next)
+    try {
+      setWatchAddress((await api.call('settings.update', { watchAddress: next })).watchAddress)
+    } catch (error) {
+      setWatchAddress(previous)
+      throw error
+    }
+  }
+
   // Another conversation, or a new one, is now the one on screen.
   const show = (record: SessionRecord) => {
     dispatch({ type: 'restore', events: record.events })
@@ -253,6 +270,13 @@ export default function App() {
             onClick={() => setView('markets')}
           >
             {translate('app.view.markets')}
+          </button>
+          <button
+            type="button"
+            aria-current={view === 'positions' ? 'page' : undefined}
+            onClick={() => setView('positions')}
+          >
+            {translate('app.view.positions')}
           </button>
         </nav>
         <Sessions currentId={currentId} blocked={busy || turn === 'unknown'} onShow={show} />
@@ -398,6 +422,7 @@ export default function App() {
         </div>
       </div>
       <Markets onAsk={ask} hidden={view !== 'markets'} />
+      <Positions address={watchAddress} active={view === 'positions'} onAddress={watch} />
     </div>
   )
 }

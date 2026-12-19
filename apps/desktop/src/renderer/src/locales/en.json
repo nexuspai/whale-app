@@ -33,7 +33,8 @@
     "view": {
       "label": "View",
       "chat": "Chat",
-      "markets": "Markets"
+      "markets": "Markets",
+      "positions": "Positions"
     },
     "language": {
       "label": "Interface language",
@@ -146,5 +147,37 @@
     "usePath": "Use this path",
     "pathMissing": "No Claude Code at that path. Check it and try again.",
     "searchAgain": "Search automatically"
+  },
+  "positions": {
+    "title": "Your positions on Polymarket",
+    "intro": "Give the address of a Polymarket wallet to watch it. Whale reads what it holds from Polymarket's public data. It never signs anything, and the address is kept on this Mac and sent nowhere but Polymarket.",
+    "addressLabel": "Wallet address",
+    "addressPlaceholder": "0x…",
+    "watch": "Watch",
+    "change": "Change address",
+    "stop": "Stop watching",
+    "invalid": "That is not a wallet address. It is 0x followed by 40 hexadecimal characters.",
+    "notSaved": "The address could not be saved. Please try again.",
+    "loading": "Reading positions…",
+    "updating": "Updating…",
+    "failed": "The positions could not be read. Please try again.",
+    "empty": "This wallet holds nothing right now.",
+    "totalValue": "Worth {{value}} in all",
+    "totalPnl": "{{amount}} since buying",
+    "gain": "+{{amount}}",
+    "loss": "−{{amount}}",
+    "flat": "No change",
+    "market": "Market",
+    "outcome": "Outcome",
+    "shares": "Shares",
+    "boughtAt": "Bought at",
+    "now": "Now",
+    "value": "Value",
+    "pnl": "Profit or loss",
+    "redeemable": "Won, ready to redeem",
+    "notBought": "not bought",
+    "limit": "The hundred largest positions are shown.",
+    "readAt": "Read at {{time}}",
+    "refresh": "Refresh"
   }
 }

@@ -110,6 +110,7 @@ Main 还独立持有一个确认窗口（见 4.1），这是唯一可信的显�
 | `approval.respond` | ✓ | 回答一次工具调用的审批 |
 | `market.search`、`market.orderbook` | ✓ | 搜索市场、查盘口。AI 的内置工具和界面里的"市场"视图都经这两个方法读行情 |
 | `market.history` | ✓ | 一段时间内的价格，每个结果一条序列，给"市场"视图里的价格图表用 |
+| `positions.list` | ✓ | 被关注的钱包持有什么。不接受参数：地址来自设置项 `watchAddress`，界面无法查看读者没有选择关注的钱包 |
 | `market.showLink` | ✓ | 为用户在"市场"视图里选中的市场签发一张链接卡片，并记进会话日志。返回给界面的只有卡片的编号和标题 |
 | `session.current`、`session.start`、`session.list`、`session.open` | ✓ | 读取当前对话、新开一个、列出对话、切回之前的对话。有回合正在进行时，新开和切换会被拒绝 |
 | `settings.get` | ✓（主进程也调用） | 读取设置 |
@@ -360,7 +361,7 @@ whale/
 | 界面 | React 19、react-markdown、原生 CSS（oklch 色彩变量，跟随系统浅色/深色）、i18next | M1 的界面很小，也不引入组件库：少一层供应链，样式完全可见。之后界面变复杂时再评估 Tailwind 和组件库 |
 | 校验 | zod | 所有契约和 RPC 参数 |
 | AI 接入 | `@anthropic-ai/claude-agent-sdk`（精确锁版本）、`codex app-server`、`@modelcontextprotocol/sdk` | Orca 把 SDK 精确锁在 `0.3.346` |
-| Polymarket | M1 直接读公开接口：Gamma（搜索和市场）、CLOB（盘口）、Data API（价格历史）。官方 SDK `@polymarket/client`（MIT）到应用内下单时再引入 | 行情适配器只在一个目录里（`packages/core/src/markets/polymarket`），测试全部用录制的响应；官方 SDK 会带进签名相关的依赖，M1 不需要 |
+| Polymarket | M1 直接读公开接口：Gamma（搜索和市场）、CLOB（盘口）、Data API（价格历史、持仓）。官方 SDK `@polymarket/client`（MIT）到应用内下单时再引入 | 行情适配器只在一个目录里（`packages/core/src/markets/polymarket`），测试全部用录制的响应；官方 SDK 会带进签名相关的依赖，M1 不需要 |
 | 密码学 | `@noble/curves`、`@noble/hashes`、`@scure/bip39`；EIP-712 的哈希自己实现 | 都经过审计、体积小，适合放进签名服务 |
 | 链上交互 | viem（EVM） | 只在 Core 里用，不进签名服务 |
 | 存储 | SQLite（`node:sqlite`）、Keychain（`safeStorage`）、Secure Enclave（M2） | |
