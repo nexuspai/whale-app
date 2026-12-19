@@ -2,17 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MarketSummary, OrderBook } from '@whale/contracts'
 import { api } from './api'
-import {
-  cents,
-  clock,
-  createLatest,
-  day,
-  failureKind,
-  ladder,
-  shares,
-  singleLine,
-  usd
-} from './format'
+import { cents, clock, createLatest, day, failureKind, ladder, shares, usd } from './format'
 
 const SEARCH_DELAY_MS = 350
 const RESULT_LIMIT = 12
@@ -152,12 +142,15 @@ export function Markets({ onAsk }: { onAsk: (market: MarketSummary) => void }) {
     }
   }, [])
 
-  // The book of the open market is read when it opens.
-  useEffect(() => {
-    if (expanded) {
-      void readBook(expanded)
+  // Opening a market reads its book; closing it keeps what was read for next time.
+  const toggle = (conditionId: string) => {
+    if (expanded === conditionId) {
+      setExpanded(null)
+      return
     }
-  }, [expanded, readBook])
+    setExpanded(conditionId)
+    void readBook(conditionId)
+  }
 
   const open = async (market: MarketSummary) => {
     setNotice(null)
@@ -247,7 +240,7 @@ export function Markets({ onAsk }: { onAsk: (market: MarketSummary) => void }) {
             markets={markets}
             expanded={expanded}
             books={books}
-            onToggle={(conditionId) => setExpanded(expanded === conditionId ? null : conditionId)}
+            onToggle={toggle}
             onOpen={open}
             onAsk={onAsk}
             onRefresh={readBook}
