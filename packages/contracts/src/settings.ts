@@ -16,19 +16,36 @@ export const claudePathSchema = z
   .regex(/^\/[^\0\n]*$/, 'must be an absolute path')
   .nullable()
 
+/**
+ * The language of the interface.
+ * - `system`: the language of macOS, when Whale has one for it (Chinese); English otherwise.
+ * - `en`, `zh`: always this one.
+ */
+export const languageSchema = z.enum(['system', 'en', 'zh'])
+export type Language = z.infer<typeof languageSchema>
+
 export const settingsSchema = z
   .object({
     claudeConfig: claudeConfigSchema.default('harness'),
     /** Where Claude Code is, when it is not on the PATH. Null means "find it automatically". */
-    claudePath: claudePathSchema.default(null)
+    claudePath: claudePathSchema.default(null),
+    language: languageSchema.default('system')
   })
   .strict()
 export type Settings = z.infer<typeof settingsSchema>
 
 /** A change to some settings. Fields that are left out keep their current value. */
 export const settingsPatchSchema = z
-  .object({ claudeConfig: claudeConfigSchema.optional(), claudePath: claudePathSchema.optional() })
+  .object({
+    claudeConfig: claudeConfigSchema.optional(),
+    claudePath: claudePathSchema.optional(),
+    language: languageSchema.optional()
+  })
   .strict()
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>
 
-export const DEFAULT_SETTINGS: Settings = { claudeConfig: 'harness', claudePath: null }
+export const DEFAULT_SETTINGS: Settings = {
+  claudeConfig: 'harness',
+  claudePath: null,
+  language: 'system'
+}

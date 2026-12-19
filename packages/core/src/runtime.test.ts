@@ -319,7 +319,8 @@ describe('settings over a real message channel', () => {
     const peer = connect(createCore())
     expect(await peer.call('1', 'settings.get')).toEqual({
       claudeConfig: 'harness',
-      claudePath: null
+      claudePath: null,
+      language: 'system'
     })
   })
 
@@ -330,16 +331,19 @@ describe('settings over a real message channel', () => {
       const peer = connect(createCore({ settingsFile: file }))
       expect(await peer.call('1', 'settings.update', { claudeConfig: 'isolated' })).toEqual({
         claudeConfig: 'isolated',
-        claudePath: null
+        claudePath: null,
+        language: 'system'
       })
       expect(await peer.call('2', 'settings.get')).toEqual({
         claudeConfig: 'isolated',
-        claudePath: null
+        claudePath: null,
+        language: 'system'
       })
       const restarted = connect(createCore({ settingsFile: file }))
       expect(await restarted.call('3', 'settings.get')).toEqual({
         claudeConfig: 'isolated',
-        claudePath: null
+        claudePath: null,
+        language: 'system'
       })
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -358,7 +362,8 @@ describe('settings over a real message channel', () => {
     ).rejects.toMatchObject({ code: 'invalid_params' })
     expect(await peer.call('3', 'settings.get')).toEqual({
       claudeConfig: 'harness',
-      claudePath: null
+      claudePath: null,
+      language: 'system'
     })
   })
 
