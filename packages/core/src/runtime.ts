@@ -132,6 +132,14 @@ export function createCore(deps: CoreDeps = {}): Core {
     'market.search': (params) =>
       fromPolymarket(async () => ({ markets: await market.search(params.query, params.limit) })),
     'market.orderbook': (params) => fromPolymarket(() => market.orderbook(params.conditionId)),
+    'market.showLink': (params) =>
+      fromPolymarket(async () => {
+        const link = await market.link(params.conditionId)
+        const card = { linkId: link.linkId, title: link.title }
+        // Through the chat service, so the card is in the journal before the window shows it.
+        chat.publishEvent({ type: 'link.ready', link: card })
+        return { link: card }
+      }),
     'market.link': (params) => fromPolymarket(() => market.link(params.conditionId)),
     'market.resolveLink': (params) => market.resolveLink(params.linkId),
     'session.current': () => {

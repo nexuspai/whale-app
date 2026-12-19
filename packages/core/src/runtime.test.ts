@@ -234,6 +234,51 @@ describe('core over a real message channel', () => {
     })
   })
 
+  it('gives the window a link card for a market it picked: no URL, and in the journal', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'whale-runtime-card-'))
+    try {
+      const peer = connect(
+        createCore({ fetch: fetchWith(fixtures), journalFile: join(dir, 's.db') })
+      )
+      const result = (await peer.call('1', 'market.showLink', { conditionId: FIRST })) as {
+        link: Record<string, unknown>
+      }
+      // The window learns only how to show the card and how to ask for it.
+      expect(Object.keys(result)).toEqual(['link'])
+      expect(Object.keys(result.link).sort()).toEqual(['linkId', 'title'])
+      expect(JSON.stringify(result)).not.toMatch(/https?:|polymarket|0x1111/)
+      expect(result.link['title']).toBe('Will Atlanta Hawks win the 2027 NBA Finals?')
+
+      // The card reached the window as the same event the agent's tool produces, and it is
+      // in the journal, so a restored conversation still shows it.
+      expect(peer.events).toEqual([{ type: 'link.ready', link: result.link }])
+      const current = (await peer.call('2', 'session.current', {})) as { events: SessionEvent[] }
+      expect(current.events).toEqual([{ type: 'link.ready', link: result.link }])
+
+      // The main process can still turn the id into the URL Whale builds.
+      const resolved = (await peer.call(
+        '3',
+        'market.resolveLink',
+        { linkId: result.link['linkId'] as string },
+        'main'
+      )) as { url: string }
+      expect(resolved.url).toBe('https://polymarket.com/event/nba-2027-champion')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a link card for a market Polymarket does not return, and for the main process', async () => {
+    const peer = connect(createCore({ fetch: fetchWith(fixtures) }))
+    await expect(peer.call('1', 'market.showLink', { conditionId: MISSING })).rejects.toMatchObject(
+      { code: 'not_found' }
+    )
+    expect(peer.events).toEqual([])
+    await expect(
+      peer.call('2', 'market.showLink', { conditionId: FIRST }, 'main')
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
   it('does not link a market Polymarket does not return', async () => {
     const peer = connect(createCore({ fetch: fetchWith(fixtures) }))
     await expect(

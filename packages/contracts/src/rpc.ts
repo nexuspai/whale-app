@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { approvalDecisionSchema, claudeStatusSchema, journalEventSchema } from './events'
+import {
+  approvalDecisionSchema,
+  claudeStatusSchema,
+  journalEventSchema,
+  linkCardSchema
+} from './events'
 import { marketLinkSchema } from './link'
 import { conditionIdSchema, marketSummarySchema, orderBookSchema } from './market'
 import { settingsPatchSchema, settingsSchema } from './settings'
@@ -134,6 +139,14 @@ export const RPC_METHODS = {
     z.object({ conditionId: conditionIdSchema }).strict(),
     orderBookSchema
   ),
+  // A card for a market the reader picked in the Markets view. Core issues it exactly as the
+  // agent's tool does (the URL is built from the slug Polymarket returned and stays inside
+  // core) and returns it without a URL.
+  'market.showLink': method(
+    ['ui'],
+    z.object({ conditionId: conditionIdSchema }).strict(),
+    z.object({ link: linkCardSchema }).strict()
+  ),
   // The transcript to restore on start: the current session and its journal, in order.
   'session.current': method(
     ['ui'],
@@ -181,6 +194,7 @@ export const UI_RPC_METHODS = [
   'approval.respond',
   'market.search',
   'market.orderbook',
+  'market.showLink',
   'session.current',
   'settings.get',
   'settings.update'

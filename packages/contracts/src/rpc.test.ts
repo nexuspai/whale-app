@@ -8,6 +8,9 @@ import {
   rpcRequestSchema
 } from './rpc'
 
+const GOOD = 'https://polymarket.com/event/nba-2027-champion'
+const FIRST = `0x${'a'.repeat(64)}`
+
 describe('RPC_METHODS', () => {
   it('only lets the UI drive chat and approvals', () => {
     expect(RPC_METHODS['chat.send'].callers).toEqual(['ui'])
@@ -93,6 +96,38 @@ describe('caller scopes', () => {
     expect(RPC_METHODS['market.resolveLink'].callers).toEqual(['main'])
     expect(isUiRpcMethod('market.link')).toBe(false)
     expect(isUiRpcMethod('market.resolveLink')).toBe(false)
+  })
+
+  it('lets the window ask for a link card, and gives it no URL to open', () => {
+    expect(RPC_METHODS['market.showLink'].callers).toEqual(['ui'])
+    expect(isUiRpcMethod('market.showLink')).toBe(true)
+    const card = RPC_METHODS['market.showLink'].result
+    expect(card.parse({ link: { linkId: 'lnk_1', title: 'NBA' } })).toEqual({
+      link: { linkId: 'lnk_1', title: 'NBA' }
+    })
+    // Nothing a link could be built or opened from, and no extra key, ever leaves core.
+    for (const result of [
+      { link: { linkId: 'lnk_1', title: 'NBA', url: GOOD } },
+      { link: { linkId: 'lnk_1', title: 'NBA', eventSlug: 'nba' } },
+      { link: { linkId: 'lnk_1', title: 'NBA' }, url: GOOD },
+      { link: { linkId: 'lnk_1', title: 'NBA', conditionId: FIRST } },
+      { url: GOOD }
+    ]) {
+      expect(card.safeParse(result).success).toBe(false)
+    }
+  })
+
+  it('issues a card for a condition id only, never for a slug the window supplies', () => {
+    const params = RPC_METHODS['market.showLink'].params
+    expect(params.safeParse({ conditionId: FIRST }).success).toBe(true)
+    for (const bad of [
+      { eventSlug: 'nba-2027-champion' },
+      { conditionId: FIRST, eventSlug: 'evil' },
+      { conditionId: 'nba-2027-champion' },
+      {}
+    ]) {
+      expect(params.safeParse(bad).success).toBe(false)
+    }
   })
 
   it('lets the UI call exactly the methods declared for it', () => {

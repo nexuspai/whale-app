@@ -1,32 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { RpcMethodName } from '@whale/contracts'
+import { RPC_METHODS } from '@whale/contracts'
 import { createDispatcher, RpcFailure, type RpcCaller, type RpcHandlers } from './dispatcher'
 
 const UI: RpcCaller = { scope: 'ui' }
 
-// Every method answers with an empty object; a test replaces the one it exercises.
-const stub = <M extends RpcMethodName>(_method: M): RpcHandlers[M] =>
-  (() => ({})) as unknown as RpcHandlers[M]
+// Every declared method answers with an empty object; a test replaces the one it exercises.
+// Built from the contract, so a new method can never be missing here.
+const stubs = Object.fromEntries(Object.keys(RPC_METHODS).map((method) => [method, () => ({})]))
 
 function handlers(overrides: Partial<RpcHandlers> = {}): RpcHandlers {
-  return {
-    ...({
-      'app.ping': stub('app.ping'),
-      'app.getStatus': stub('app.getStatus'),
-      'chat.send': stub('chat.send'),
-      'chat.interrupt': stub('chat.interrupt'),
-      'approval.respond': stub('approval.respond'),
-      'market.search': stub('market.search'),
-      'market.orderbook': stub('market.orderbook'),
-      'market.link': stub('market.link'),
-      'market.resolveLink': stub('market.resolveLink'),
-      'session.current': stub('session.current'),
-      'claude.detect': stub('claude.detect'),
-      'settings.get': stub('settings.get'),
-      'settings.update': stub('settings.update')
-    } satisfies RpcHandlers),
-    ...overrides
-  }
+  return { ...(stubs as unknown as RpcHandlers), ...overrides }
 }
 
 describe('createDispatcher', () => {

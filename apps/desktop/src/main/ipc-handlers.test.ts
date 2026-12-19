@@ -3,6 +3,7 @@ import { isPolymarketEventUrl } from '@whale/contracts'
 import { createOpenLinkHandler, createRpcHandler, type CoreRequester } from './ipc-handlers'
 
 const GOOD = 'https://polymarket.com/event/nba-2027-champion'
+const FIRST = `0x${'a'.repeat(64)}`
 const link = {
   linkId: 'lnk_1',
   conditionId: `0x${'a'.repeat(64)}`,
@@ -38,6 +39,15 @@ describe('createRpcHandler', () => {
       expect(request).not.toHaveBeenCalled()
     }
   )
+
+  it('lets the window ask for a link card, which carries no URL', async () => {
+    const card = { link: { linkId: 'lnk_1', title: 'NBA: 2027 Champion' } }
+    const { core, request } = coreWith(card)
+    expect(
+      await createRpcHandler(core)({ method: 'market.showLink', params: { conditionId: FIRST } })
+    ).toEqual({ ok: true, result: card })
+    expect(request).toHaveBeenCalledWith('market.showLink', { conditionId: FIRST }, 'ui')
+  })
 
   it('refuses a window that tries to choose a scope', async () => {
     const { core, request } = coreWith()

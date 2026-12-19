@@ -17,6 +17,12 @@ export const claudeStatusSchema = z
   .strict()
 export type ClaudeStatus = z.infer<typeof claudeStatusSchema>
 
+/**
+ * What the window is told about a link: enough to show a card and to ask for it by id.
+ * Deliberately no URL, slug or condition id: the renderer never sees anything it could open.
+ */
+export const linkCardSchema = z.object({ linkId: z.string().min(1), title: z.string() }).strict()
+
 /** Everything the core runtime pushes to the UI without being asked. */
 export const sessionEventSchema = z.discriminatedUnion('type', [
   // Live only, not journaled: sent whenever Claude Code detection finishes.
@@ -48,12 +54,7 @@ export const sessionEventSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   // The card the UI shows. Deliberately without the URL: the UI only ever passes the id back.
-  z
-    .object({
-      type: z.literal('link.ready'),
-      link: z.object({ linkId: z.string(), title: z.string() }).strict()
-    })
-    .strict(),
+  z.object({ type: z.literal('link.ready'), link: linkCardSchema }).strict(),
   z
     .object({
       type: z.literal('approval.required'),
@@ -107,12 +108,7 @@ export const journalEventSchema = z.discriminatedUnion('type', [
       isError: z.boolean()
     })
     .strict(),
-  z
-    .object({
-      type: z.literal('link.ready'),
-      link: z.object({ linkId: z.string(), title: z.string() }).strict()
-    })
-    .strict(),
+  z.object({ type: z.literal('link.ready'), link: linkCardSchema }).strict(),
   z
     .object({
       type: z.literal('approval.required'),
