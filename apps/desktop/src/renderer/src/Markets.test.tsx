@@ -54,6 +54,10 @@ const list = (markets: MarketSummary[], expanded: string | null = null, books = 
       markets={markets}
       expanded={expanded}
       books={books}
+      histories={{}}
+      range="1w"
+      onRange={noop}
+      onReloadHistory={async () => undefined}
       onToggle={noop}
       onOpen={noop}
       onAsk={noop}

@@ -423,14 +423,60 @@ async function checkMarkets(
     `!!document.querySelector('.market .ladder tbody tr')`,
     20_000
   )
+  // The price charts: drawn for the range that is selected, redrawn for another, and read
+  // wherever the pointer is.
+  const chartDrawn = await waitForPage(
+    window,
+    `!!document.querySelector('.market .chart path.line')`,
+    20_000
+  )
+  const readout = () => page(`document.querySelector('.chart-readout')?.textContent ?? ''`)
+  const latest = await readout()
+  const month = `document.querySelectorAll('.chart-controls .switch button')[2]`
+  await page(`${month}.click()`)
+  const monthChosen = await waitForPage(
+    window,
+    `${month}.getAttribute('aria-pressed') === 'true'`,
+    5_000
+  )
+  const monthRead = await waitForPage(
+    window,
+    `document.querySelector('.charts')?.getAttribute('data-loading') === 'false'`,
+    20_000
+  )
   await shots(window, 'market-open')
+  await page(`(() => {
+    const svg = document.querySelector('.market .chart')
+    const box = svg.getBoundingClientRect()
+    svg.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: box.left + box.width * 0.25, clientY: box.top + box.height / 2 }))
+    return true
+  })()`)
+  const hovered = await waitForPage(
+    window,
+    `!!document.querySelector('.market .chart .crosshair') && !!document.querySelector('.market .chart .dot')`,
+    5_000
+  )
+  const pointed = await readout()
+  await page(`(() => {
+    const svg = document.querySelector('.market .chart')
+    const box = svg.getBoundingClientRect()
+    svg.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, clientX: box.left - 40, clientY: box.top - 40 }))
+    return true
+  })()`)
+  const left = await waitForPage(
+    window,
+    `!document.querySelector('.market .chart .crosshair')`,
+    5_000
+  )
   const dom = (await page(`(() => {
     const view = document.querySelector('.markets')
     const openedMarket = view.querySelector('.market[data-open="true"]')
     return {
       anchors: view.querySelectorAll('a').length,
       hrefs: view.querySelectorAll('[href]').length,
-      media: view.querySelectorAll('img, svg, iframe, script').length,
+      // Nothing that can load or embed content from elsewhere. A chart is an inline SVG of
+      // lines and words, drawn by the app; the elements named here are not that.
+      media: view.querySelectorAll('img, picture, image, iframe, script, object, embed, use, foreignObject').length,
       ladderRows: view.querySelectorAll('.ladder tbody tr').length,
       question: openedMarket.querySelector('.question').textContent,
       prices: [...openedMarket.querySelectorAll('.price .value')].map((n) => n.textContent),
@@ -477,6 +523,14 @@ async function checkMarkets(
     opened.length === before + 1 &&
     /^https:\/\/polymarket\.com\/event\/[a-z0-9-]+$/.test(url) &&
     cardAdded &&
+    // Two charts, one per outcome, with a line each; the month range has data too.
+    chartDrawn &&
+    monthChosen &&
+    monthRead &&
+    (await page(`document.querySelectorAll('.market .chart path.line').length === 2`)) &&
+    hovered &&
+    pointed !== latest &&
+    left &&
     asked.back &&
     asked.draft.includes(question) &&
     asked.draft.includes(dom.conditionId)
@@ -488,6 +542,7 @@ async function checkMarkets(
     dom,
     opened: url,
     cardAdded,
+    chart: { drawn: chartDrawn, monthChosen, monthRead, hovered, left, latest, pointed },
     draft: asked.draft
   }
 }

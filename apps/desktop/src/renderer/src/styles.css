@@ -25,6 +25,8 @@
   --bad-wash: oklch(95.5% 0.03 27);
   --bad-edge: oklch(80% 0.1 27);
   --focus: var(--amber-ink);
+  /* The one colour a price line is drawn in. Checked against the surface in both appearances. */
+  --series: #215da5;
   --shadow: 0 8px 24px oklch(20% 0.02 250 / 0.16);
 
   --font-ui: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
@@ -66,6 +68,7 @@
     --bad-wash: oklch(24% 0.05 25);
     --bad-edge: oklch(45% 0.11 25);
     --focus: var(--amber);
+    --series: #5aa3ec;
     --shadow: 0 8px 24px oklch(0% 0 0 / 0.5);
   }
 }
@@ -1325,6 +1328,124 @@ button.quiet:hover:not(:disabled) {
   border-top: 1px solid var(--line);
 }
 
+/* ---- price charts ---- */
+
+/* Each chart is one outcome's price over the selected range. The line is the only loud
+   thing; the grid is a hairline and the words wear the text colours. */
+.price-charts {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-readout time {
+  color: var(--ink-faint);
+}
+
+.chart-value {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chart-name {
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 6px 28px;
+  border-radius: 8px;
+  transition: opacity 160ms;
+}
+
+/* While another range is read, what was drawn stays where it is, faded. */
+.charts[data-loading='true'] {
+  opacity: 0.45;
+}
+
+.price-chart {
+  min-width: 0;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart .line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart .area {
+  fill: var(--series);
+  fill-opacity: 0.1;
+}
+
+/* The ends of the line and the point being read carry a ring in the surface colour. */
+.chart .end {
+  fill: var(--series);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.chart .dot {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.chart .crosshair {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.chart .tick {
+  fill: var(--ink-faint);
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .value {
+  fill: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .item,
   .notice,
@@ -1335,6 +1456,7 @@ button.quiet:hover:not(:disabled) {
   }
 
   .suggestions button::after,
+  .charts,
   button {
     transition: none;
   }

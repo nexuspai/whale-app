@@ -47,6 +47,21 @@ const dayFormat = perLanguage(
     })
 )
 
+const momentFormat = perLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    })
+)
+
+const shortDayFormat = perLanguage(
+  (locale) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+)
+
 const clockFormat = perLanguage(
   (locale) =>
     new Intl.DateTimeFormat(locale, {
@@ -78,6 +93,16 @@ export function day(iso: string | number | null): string {
   }
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? '' : dayFormat().format(date)
+}
+
+/** A day with its time, for the moment a chart is read at. */
+export function moment(milliseconds: number): string {
+  return momentFormat().format(new Date(milliseconds))
+}
+
+/** A day without its year, for the ends of a chart's time axis. */
+export function shortDay(milliseconds: number): string {
+  return shortDayFormat().format(new Date(milliseconds))
 }
 
 export function clock(milliseconds: number): string {

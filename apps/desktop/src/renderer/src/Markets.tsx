@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MarketSummary, OrderBook } from '@whale/contracts'
+import type { MarketSummary, OrderBook, PriceHistory, PriceRange } from '@whale/contracts'
 import { api } from './api'
 import { cents, clock, createLatest, day, failureKind, ladder, shares, usd } from './format'
+import { PriceCharts } from './PriceCharts'
 
 const SEARCH_DELAY_MS = 350
 const RESULT_LIMIT = 12
@@ -12,6 +13,15 @@ export interface BookState {
   book: OrderBook | null
   /** When the book was read, in milliseconds since the epoch. Null until it has been. */
   at: number | null
+  loading: boolean
+  failed: boolean
+}
+
+/** What is known about the prices of one market over the range that is selected. */
+export interface HistoryState {
+  history: PriceHistory | null
+  /** The range `history` was read for, which may be the one before the selected one while it loads. */
+  forRange: PriceRange | null
   loading: boolean
   failed: boolean
 }
@@ -45,12 +55,16 @@ export function Markets({
   const [search, setSearch] = useState<SearchState>('idle')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [books, setBooks] = useState<Record<string, BookState>>({})
+  const [histories, setHistories] = useState<Record<string, HistoryState>>({})
+  // One time range for the whole view: every chart on screen is read over the same span.
+  const [range, setRange] = useState<PriceRange>('1w')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [latest] = useState(createLatest)
   // The query last searched for, and a search still waiting to run.
   const searched = useRef('')
   const waiting = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tickets = useRef<Record<string, number>>({})
+  const historyTickets = useRef<Record<string, number>>({})
 
   const searchFor = useCallback(
     async (value: string) => {
@@ -149,6 +163,59 @@ export function Markets({
     }
   }, [])
 
+  const readHistory = useCallback(async (conditionId: string, forRange: PriceRange) => {
+    const ticket = (historyTickets.current[conditionId] ?? 0) + 1
+    historyTickets.current[conditionId] = ticket
+    setHistories((all) => {
+      const previous = all[conditionId]
+      // What was drawn stays, only faded, until the new range has arrived.
+      return {
+        ...all,
+        [conditionId]: {
+          history: previous?.history ?? null,
+          forRange: previous?.forRange ?? null,
+          loading: true,
+          failed: false
+        }
+      }
+    })
+    try {
+      const history = await api.call('market.history', { conditionId, range: forRange })
+      if (historyTickets.current[conditionId] !== ticket) {
+        return
+      }
+      setHistories((all) => ({
+        ...all,
+        [conditionId]: { history, forRange, loading: false, failed: false }
+      }))
+    } catch {
+      if (historyTickets.current[conditionId] !== ticket) {
+        return
+      }
+      setHistories((all) => {
+        const previous = all[conditionId]
+        return {
+          ...all,
+          [conditionId]: {
+            // A chart of another range is not kept under this range's name.
+            history: previous?.forRange === forRange ? previous.history : null,
+            forRange: previous?.forRange === forRange ? forRange : null,
+            loading: false,
+            failed: true
+          }
+        }
+      })
+    }
+  }, [])
+
+  // Another range reads the market that is open; the rest are read when they open.
+  const changeRange = (next: PriceRange) => {
+    setRange(next)
+    if (expanded) {
+      void readHistory(expanded, next)
+    }
+  }
+
   // Opening a market reads its book; closing it keeps what was read for next time.
   const toggle = (conditionId: string) => {
     if (expanded === conditionId) {
@@ -157,6 +224,7 @@ export function Markets({
     }
     setExpanded(conditionId)
     void readBook(conditionId)
+    void readHistory(conditionId, range)
   }
 
   const open = async (market: MarketSummary) => {
@@ -247,6 +315,10 @@ export function Markets({
             markets={markets}
             expanded={expanded}
             books={books}
+            histories={histories}
+            range={range}
+            onRange={changeRange}
+            onReloadHistory={readHistory}
             onToggle={toggle}
             onOpen={open}
             onAsk={onAsk}
@@ -264,6 +336,10 @@ export function MarketList({
   markets,
   expanded,
   books,
+  histories,
+  range,
+  onRange,
+  onReloadHistory,
   onToggle,
   onOpen,
   onAsk,
@@ -273,6 +349,10 @@ export function MarketList({
   /** The condition id of the market whose detail is open, if any. */
   expanded: string | null
   books: Record<string, BookState>
+  histories: Record<string, HistoryState>
+  range: PriceRange
+  onRange: (range: PriceRange) => void
+  onReloadHistory: (conditionId: string, range: PriceRange) => Promise<void>
   onToggle: (conditionId: string) => void
   onOpen: (market: MarketSummary) => void
   onAsk: (market: MarketSummary) => void
@@ -329,6 +409,10 @@ export function MarketList({
                 onOpen={onOpen}
                 onAsk={onAsk}
                 onRefresh={onRefresh}
+                history={histories[market.conditionId]}
+                range={range}
+                onRange={onRange}
+                onReloadHistory={onReloadHistory}
               />
             )}
           </li>
@@ -341,12 +425,20 @@ export function MarketList({
 function MarketDetail({
   market,
   state,
+  history,
+  range,
+  onRange,
+  onReloadHistory,
   onOpen,
   onAsk,
   onRefresh
 }: {
   market: MarketSummary
   state: BookState | undefined
+  history: HistoryState | undefined
+  range: PriceRange
+  onRange: (range: PriceRange) => void
+  onReloadHistory: (conditionId: string, range: PriceRange) => Promise<void>
   onOpen: (market: MarketSummary) => void
   onAsk: (market: MarketSummary) => void
   onRefresh: (conditionId: string) => Promise<void>
@@ -383,6 +475,14 @@ function MarketDetail({
           {translate('markets.ask')}
         </button>
       </div>
+      <PriceCharts
+        history={history?.history ?? null}
+        loading={history?.loading ?? false}
+        failed={history?.failed ?? false}
+        range={range}
+        onRange={onRange}
+        onRetry={() => void onReloadHistory(market.conditionId, range)}
+      />
       <BookView state={state} onRetry={() => void onRefresh(market.conditionId)} />
     </div>
   )

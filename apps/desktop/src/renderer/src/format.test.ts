@@ -10,7 +10,9 @@ import {
   failureKind,
   failureOf,
   ladder,
+  moment,
   shares,
+  shortDay,
   singleLine,
   usd
 } from './format'
@@ -64,6 +66,11 @@ describe('day and clock', () => {
 
   it('names the day of a timestamp too', () => {
     expect(day(Date.UTC(2027, 6, 1, 12))).toBe('Jul 1, 2027')
+  })
+
+  it('names a moment and a short day', () => {
+    expect(moment(new Date(2026, 11, 15, 8, 5).getTime())).toBe('Dec 15, 08:05')
+    expect(shortDay(new Date(2026, 11, 15, 8, 5).getTime())).toBe('Dec 15')
   })
 
   it('shows the time a book was read', () => {
@@ -129,6 +136,8 @@ describe('in Chinese', () => {
     expect(usd(1234567)).toBe('US$123.5万')
     expect(usd(25000000000)).toBe('US$250亿')
     expect(shares(1058915)).toBe('105.9万')
+    expect(moment(new Date(2026, 11, 15, 8, 5).getTime())).toBe('12月15日 08:05')
+    expect(shortDay(new Date(2026, 11, 15, 8, 5).getTime())).toBe('12月15日')
   })
 
   it('keeps a price in cents, because that is how Polymarket shows it', async () => {
