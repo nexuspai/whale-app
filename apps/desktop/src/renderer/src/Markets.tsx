@@ -284,7 +284,12 @@ export function MarketList({
       {markets.map((market) => {
         const open = expanded === market.conditionId
         return (
-          <li key={market.conditionId} className="market" data-open={open}>
+          <li
+            key={market.conditionId}
+            className="market"
+            data-open={open}
+            data-id={market.conditionId}
+          >
             <button
               type="button"
               className="market-row"
@@ -366,10 +371,15 @@ function MarketDetail({
         })}
       </div>
       <div className="market-actions">
-        <button type="button" className="primary" onClick={() => void onOpen(market)}>
+        <button
+          type="button"
+          className="primary"
+          data-action="open"
+          onClick={() => void onOpen(market)}
+        >
           {translate('chat.openPolymarket')}
         </button>
-        <button type="button" onClick={() => onAsk(market)}>
+        <button type="button" data-action="ask" onClick={() => onAsk(market)}>
           {translate('markets.ask')}
         </button>
       </div>

@@ -97,7 +97,14 @@ export async function runSmoke(deps: {
       code = 1
     }
 
+    report.language = await checkLanguage(window, core)
+    if (!(report.language as { pass: boolean }).pass) {
+      code = 1
+    }
+
     if (deps.scripted) {
+      // The conversation is left in Chinese from here on, so its cards and menus are seen in
+      // that language too.
       report.scripted = await runScripted(window, deps.scripted.opened)
       if (!(report.scripted as { pass: boolean }).pass) {
         code = 1
@@ -147,6 +154,12 @@ export async function runSmoke(deps: {
     }
     report.restart = await checkRestart(core)
     if (!(report.restart as { pass: boolean }).pass) {
+      code = 1
+    }
+    // Core started again: the window asked it for the settings and shows the same language.
+    const kept = await waitForPage(window, `document.documentElement.lang === 'zh-CN'`, 10_000)
+    report.languageAfterRestart = kept
+    if (!kept) {
       code = 1
     }
   } catch (error) {
@@ -420,7 +433,9 @@ async function checkMarkets(
       media: view.querySelectorAll('img, svg, iframe, script').length,
       ladderRows: view.querySelectorAll('.ladder tbody tr').length,
       question: openedMarket.querySelector('.question').textContent,
-      prices: [...openedMarket.querySelectorAll('.price .value')].map((n) => n.textContent)
+      prices: [...openedMarket.querySelectorAll('.price .value')].map((n) => n.textContent),
+    // The draft names the market by the id Whale knows it under.
+    conditionId: openedMarket.dataset.id
     }
   })()`)) as {
     anchors: number
@@ -429,11 +444,10 @@ async function checkMarkets(
     ladderRows: number
     question: string
     prices: string[]
+    conditionId: string
   }
   const before = opened.length
-  await page(
-    `[...document.querySelectorAll('.market-actions button')].find((b) => b.textContent.includes('Go to Polymarket')).click()`
-  )
+  await page(`document.querySelector('.market-actions [data-action="open"]').click()`)
   const leaveDeadline = Date.now() + 5_000
   while (Date.now() < leaveDeadline && opened.length === before) {
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -444,9 +458,7 @@ async function checkMarkets(
     `document.querySelectorAll('.thread .item.link').length === 2`,
     10_000
   )
-  await page(
-    `[...document.querySelectorAll('.market-actions button')].find((b) => b.textContent.includes('Ask about')).click()`
-  )
+  await page(`document.querySelector('.market-actions [data-action="ask"]').click()`)
   // Back in the conversation, and only the conversation: exactly one view is in front.
   const asked = (await page(`(() => ({
     back: !document.querySelector('.view').hidden && document.querySelector('.markets').hidden,
@@ -467,7 +479,7 @@ async function checkMarkets(
     cardAdded &&
     asked.back &&
     asked.draft.includes(question) &&
-    /conditionId 0x[0-9a-fA-F]{64}/.test(asked.draft)
+    asked.draft.includes(dom.conditionId)
   return {
     pass,
     shown,
@@ -550,12 +562,70 @@ async function checkConversations(
     secondOpen &&
     two &&
     after.length === 2 &&
-    after[0] === 'Empty conversation' &&
+    // The new one is titled by the interface, in whatever language it is in.
+    after[0] !== 'scripted' &&
     after[1] === 'scripted' &&
     placed &&
     restored &&
     opened.length === count + 1
   return { pass, firstOpen, listed, before, cleared, secondOpen, two, after, placed, restored }
+}
+
+/**
+ * The interface in Chinese, chosen from the top bar: every word on screen changes, nothing is
+ * left as the name of a missing string, and the choice is saved.
+ */
+async function checkLanguage(
+  window: BrowserWindow,
+  core: CoreClient
+): Promise<Record<string, unknown>> {
+  const page = (script: string) => window.webContents.executeJavaScript(script)
+  const choose = (value: string) =>
+    page(`(() => {
+      const select = document.querySelector('.config select.language')
+      select.value = ${JSON.stringify(value)}
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      return true
+    })()`)
+  const shown = () =>
+    page(`(() => ({
+      lang: document.documentElement.lang,
+      view: document.querySelector('.switch button:nth-child(2)').textContent,
+      placeholder: document.querySelector('.composer textarea').placeholder,
+      footnote: document.querySelector('.footnote').textContent,
+      // A string that is missing from a translation shows up as the name of its key.
+      leaked: document.body.innerText.match(/\\b(?:app|chat|markets|onboarding)\\.[a-zA-Z]+(?:\\.[a-zA-Z]+)+/g) ?? []
+    }))()`) as Promise<{
+      lang: string
+      view: string
+      placeholder: string
+      footnote: string
+      leaked: string[]
+    }>
+  await choose('zh')
+  await waitForPage(window, `document.documentElement.lang === 'zh-CN'`, 10_000)
+  const chinese = await shown()
+  await shots(window, 'chinese')
+  await page(`document.querySelectorAll('.switch button')[1].click()`)
+  await shots(window, 'chinese-markets')
+  await page(`document.querySelectorAll('.switch button')[0].click()`)
+  const saved = (await core.request('settings.get', {}, 'main')).language
+  // English on request, and then back to Chinese for the rest of the run.
+  await choose('en')
+  await waitForPage(window, `document.documentElement.lang === 'en'`, 10_000)
+  const english = await shown()
+  await choose('zh')
+  await waitForPage(window, `document.documentElement.lang === 'zh-CN'`, 10_000)
+  const pass =
+    chinese.lang === 'zh-CN' &&
+    chinese.view === '市场' &&
+    chinese.placeholder === '问一个市场…' &&
+    chinese.footnote === 'Whale 只做研究：不保管密钥，不下单，内容不构成投资建议。' &&
+    chinese.leaked.length === 0 &&
+    saved === 'zh' &&
+    english.view === 'Markets' &&
+    english.leaked.length === 0
+  return { pass, chinese, english: english.view, saved }
 }
 
 async function checkRestart(core: CoreClient): Promise<{ pass: boolean; seconds: number | null }> {

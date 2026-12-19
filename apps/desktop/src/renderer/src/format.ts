@@ -1,45 +1,74 @@
+import i18next from './i18n'
 import { WhaleError } from './api'
 
-/** Prices and amounts are shown the way Polymarket shows them: in cents, and short. */
-const LOCALE = 'en-US'
+/**
+ * Dates and amounts follow the language of the interface. A formatter is made once per
+ * language and kept, because they are asked for on every render.
+ */
+function perLanguage<T extends Intl.NumberFormat | Intl.DateTimeFormat>(
+  build: (locale: string) => T
+): () => T {
+  const made = new Map<string, T>()
+  return () => {
+    const locale = i18next.language === 'zh' ? 'zh-CN' : 'en-US'
+    let formatter = made.get(locale)
+    if (!formatter) {
+      formatter = build(locale)
+      made.set(locale, formatter)
+    }
+    return formatter
+  }
+}
 
-const usdFormat = new Intl.NumberFormat(LOCALE, {
-  style: 'currency',
-  currency: 'USD',
-  notation: 'compact',
-  maximumFractionDigits: 1
-})
+const usdFormat = perLanguage(
+  (locale) =>
+    new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: 'USD',
+      notation: 'compact',
+      maximumFractionDigits: 1
+    })
+)
 
-const countFormat = new Intl.NumberFormat(LOCALE, {
-  notation: 'compact',
-  maximumFractionDigits: 1
-})
+const countFormat = perLanguage(
+  (locale) =>
+    new Intl.NumberFormat(locale, {
+      notation: 'compact',
+      maximumFractionDigits: 1
+    })
+)
 
-const dayFormat = new Intl.DateTimeFormat(LOCALE, {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric'
-})
+const dayFormat = perLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    })
+)
 
-const clockFormat = new Intl.DateTimeFormat(LOCALE, {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit'
-})
+const clockFormat = perLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    })
+)
 
-/** A probability between 0 and 1 as a price in cents, to a tenth of a cent. */
+/** A probability between 0 and 1 as a price in cents, to a tenth of a cent, in every language: it is how Polymarket itself shows a price. */
 export function cents(price: number): string {
   const tenths = Math.round(price * 1000)
   return `${tenths % 10 === 0 ? tenths / 10 : (tenths / 10).toFixed(1)}¢`
 }
 
 export function usd(amount: number): string {
-  return usdFormat.format(amount)
+  return usdFormat().format(amount)
 }
 
 /** A number of shares, kept short. */
 export function shares(amount: number): string {
-  return countFormat.format(amount)
+  return countFormat().format(amount)
 }
 
 /** The day of an ISO date or a timestamp, or an empty string when there is none or it cannot be read. */
@@ -48,11 +77,11 @@ export function day(iso: string | number | null): string {
     return ''
   }
   const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '' : dayFormat.format(date)
+  return Number.isNaN(date.getTime()) ? '' : dayFormat().format(date)
 }
 
 export function clock(milliseconds: number): string {
-  return clockFormat.format(new Date(milliseconds))
+  return clockFormat().format(new Date(milliseconds))
 }
 
 /** A title on one line, whatever line breaks and runs of spaces it contains. */

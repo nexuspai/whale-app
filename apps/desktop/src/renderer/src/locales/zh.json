@@ -1,0 +1,135 @@
+{
+  "app": {
+    "name": "Whale",
+    "tagline": "用你自己的 Claude Code 研究 Polymarket",
+    "emptyTitle": "想研究点什么？",
+    "emptyHint": "问一个市场、一场比赛或一个主题。Whale 读取行情并给你一个链接；交易由你自己在 Polymarket 上完成。",
+    "suggestion": {
+      "one": "今晚有什么值得看的 NBA 市场吗？",
+      "two": "找几个盘口明显一边倒的体育市场"
+    },
+    "placeholder": "问一个市场…",
+    "send": "发送",
+    "stop": "停止",
+    "jumpToLatest": "回到最新",
+    "footnote": "Whale 只做研究：不保管密钥，不下单，内容不构成投资建议。",
+    "core": {
+      "starting": "正在启动…",
+      "stopped": "助手已停止，正在重启…"
+    },
+    "claude": {
+      "detecting": "正在查找 Claude Code…",
+      "found": "Claude Code {{version}}",
+      "foundNoVersion": "Claude Code",
+      "missing": "未找到 Claude Code"
+    },
+    "settings": {
+      "label": "Claude Code 设置",
+      "harness": "沿用我的 Claude Code 配置",
+      "isolated": "干净会话",
+      "harnessHint": "使用你自己的 Claude Code 技能、hooks 和允许规则",
+      "isolatedHint": "只用 Whale 自带的工具，不加载任何 Claude Code 设置"
+    },
+    "view": {
+      "label": "视图",
+      "chat": "对话",
+      "markets": "市场"
+    },
+    "language": {
+      "label": "界面语言",
+      "system": "跟随系统",
+      "en": "English",
+      "zh": "中文"
+    }
+  },
+  "chat": {
+    "working": "Claude Code 正在工作…",
+    "openPolymarket": "去 Polymarket",
+    "polymarket": "Polymarket",
+    "approvalTitle": "Claude Code 想使用 {{tool}}",
+    "approve": "允许",
+    "deny": "拒绝",
+    "approved": "已允许",
+    "denied": "已拒绝",
+    "toolInput": "输入",
+    "toolResult": "结果",
+    "tool": {
+      "running": "进行中",
+      "done": "已完成",
+      "failed": "失败",
+      "unanswered": "没有结果"
+    },
+    "requestFailed": "请求失败。",
+    "error": {
+      "auth": "Claude Code 还没有登录。请打开终端，运行 claude 完成登录，然后再试。",
+      "cli_version": "你的 Claude Code 版本太旧，Whale 用不了。请更新（在终端里运行 claude update），然后重启 Whale。",
+      "network": "Claude Code 连不上它的服务。请检查网络连接后再试。",
+      "max_turns": "Claude 步骤太多，先停了下来。把问题问得更具体一些。",
+      "unknown": "这一轮没有成功，请再试一次。"
+    },
+    "conversations": "对话列表",
+    "newConversation": "新对话",
+    "emptyConversation": "空对话",
+    "loading": "正在加载…",
+    "noConversations": "还没有对话。",
+    "sessions": {
+      "busy": "等这一轮回答结束后再切换对话。",
+      "gone": "这个对话已经不在了。",
+      "failed": "没有成功，请再试一次。"
+    }
+  },
+  "markets": {
+    "searchPlaceholder": "搜索 Polymarket 市场…",
+    "search": "搜索",
+    "startTitle": "Polymarket 上的市场",
+    "startHint": "搜索一支球队、一场比赛、一种币或一个话题。价格、成交量和盘口都来自 Polymarket 的公开数据，不需要登录。",
+    "preset": {
+      "one": "NBA",
+      "two": "Bitcoin",
+      "three": "Fed",
+      "four": "Elections",
+      "five": "AI"
+    },
+    "searching": "正在搜索…",
+    "results": "与“{{query}}”相关的开放市场",
+    "noResults": "没有找到与“{{query}}”相关的开放市场。换个更短或不同的词试试。",
+    "volume": "24 小时成交 {{volume}}",
+    "liquidity": "流动性 {{liquidity}}",
+    "ends": "{{date}} 截止",
+    "noEndDate": "无截止日期",
+    "notAccepting": "已停止接单",
+    "quote": "买 {{bid}} · 卖 {{ask}}",
+    "loadingBook": "正在读取盘口…",
+    "updating": "正在更新…",
+    "updated": "盘口读取于 {{time}}",
+    "retry": "重试",
+    "emptyBook": "暂时没有挂单",
+    "bids": "买盘",
+    "asks": "卖盘",
+    "price": "价格",
+    "size": "数量（份）",
+    "minOrder": "最小下单 {{size}} 份",
+    "tick": "最小变动 {{tick}}",
+    "ask": "就这个市场提问",
+    "askDraft": "请研究 Polymarket 上的这个市场：“{{question}}”（conditionId：{{conditionId}}）。",
+    "error": {
+      "unreachable": "连不上 Polymarket。请检查网络连接后再试。",
+      "gone": "这个市场在 Polymarket 上已经不开放了。",
+      "open": "没能打开这个市场，请再试一次。",
+      "search": "没有成功，请再试一次。"
+    }
+  },
+  "onboarding": {
+    "title": "Whale 使用你自己的 Claude Code",
+    "body": "Whale 通过这台 Mac 上已安装的 Claude Code 来完成分析，用的是你自己的订阅。但没有找到它。",
+    "stepInstall": "从 claude.ai/download 安装 Claude Code。",
+    "stepLogin": "打开终端，运行一次 claude 并登录。",
+    "stepRetry": "回到这里重新检查。",
+    "retry": "重新检查",
+    "pathLabel": "或者告诉 Whale 它在哪里",
+    "pathPlaceholder": "/Users/you/.local/bin/claude",
+    "usePath": "使用这个路径",
+    "pathMissing": "这个路径下没有 Claude Code。检查一下再试。",
+    "searchAgain": "恢复自动查找"
+  }
+}

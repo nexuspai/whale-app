@@ -3,13 +3,14 @@ import { useTranslation } from 'react-i18next'
 import type {
   ClaudeConfig,
   ClaudeStatus,
+  Language,
   MarketSummary,
   SessionEvent,
   SessionRecord,
   TurnError
 } from '@whale/contracts'
 import { api, bridge, WhaleError } from './api'
-import { t } from './i18n'
+import { applyLanguage, resolveLanguage, t } from './i18n'
 import { SafeMarkdown } from './markdown'
 import { itemReducer, type Decision, type Item } from './model'
 import { Markets } from './Markets'
@@ -37,6 +38,7 @@ export default function App() {
   const [claude, setClaude] = useState<Claude>(null)
   const [claudeConfig, setClaudeConfig] = useState<ClaudeConfig>('harness')
   const [claudePath, setClaudePath] = useState<string | null>(null)
+  const [language, setLanguage] = useState<Language>('system')
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [pinned, setPinned] = useState(true)
@@ -59,6 +61,9 @@ export default function App() {
       const settings = await api.call('settings.get', {})
       setClaudeConfig(settings.claudeConfig)
       setClaudePath(settings.claudePath)
+      setLanguage(settings.language)
+      // The language last shown may differ from what was saved meanwhile; core is right.
+      applyLanguage(resolveLanguage(settings.language, navigator.languages))
     } catch {
       // Keep the default; the status bar already shows when core is unavailable.
     }
@@ -199,6 +204,21 @@ export default function App() {
       : claude?.state === 'missing'
         ? translate('app.claude.missing')
         : translate('app.claude.detecting')
+  const changeLanguage = async (next: Language) => {
+    const previous = language
+    setLanguage(next)
+    applyLanguage(resolveLanguage(next, navigator.languages))
+    try {
+      const settings = await api.call('settings.update', { language: next })
+      setLanguage(settings.language)
+      applyLanguage(resolveLanguage(settings.language, navigator.languages))
+    } catch (error) {
+      setLanguage(previous)
+      applyLanguage(resolveLanguage(previous, navigator.languages))
+      setNotice(message(error))
+    }
+  }
+
   // Core's own state matters only while it is not ready; otherwise the bar names Claude Code.
   const statusLabel =
     coreState === 'starting'
@@ -236,20 +256,34 @@ export default function App() {
           </button>
         </nav>
         <Sessions currentId={currentId} blocked={busy || turn === 'unknown'} onShow={show} />
-        <label className="config" title={translate(`app.settings.${claudeConfig}Hint`)}>
-          <span>{translate('app.settings.label')}</span>
+        <div className="config">
           <select
-            value={claudeConfig}
-            disabled={busy || coreState !== 'ready'}
-            onChange={(event) => void changeClaudeConfig(event.target.value as ClaudeConfig)}
+            className="language"
+            aria-label={translate('app.language.label')}
+            title={translate('app.language.label')}
+            value={language}
+            disabled={coreState !== 'ready'}
+            onChange={(event) => void changeLanguage(event.target.value as Language)}
           >
-            <option value="harness">{translate('app.settings.harness')}</option>
-            <option value="isolated">{translate('app.settings.isolated')}</option>
+            <option value="system">{translate('app.language.system')}</option>
+            <option value="en">{translate('app.language.en')}</option>
+            <option value="zh">{translate('app.language.zh')}</option>
           </select>
-        </label>
-        <span className="status" role="status" data-state={statusState}>
+          <label title={translate(`app.settings.${claudeConfig}Hint`)}>
+            <span>{translate('app.settings.label')}</span>
+            <select
+              value={claudeConfig}
+              disabled={busy || coreState !== 'ready'}
+              onChange={(event) => void changeClaudeConfig(event.target.value as ClaudeConfig)}
+            >
+              <option value="harness">{translate('app.settings.harness')}</option>
+              <option value="isolated">{translate('app.settings.isolated')}</option>
+            </select>
+          </label>
+        </div>
+        <span className="status" role="status" data-state={statusState} title={statusLabel}>
           <span className="beacon" />
-          {statusLabel}
+          <span className="label">{statusLabel}</span>
         </span>
       </header>
       <div className="view" hidden={view !== 'chat'}>

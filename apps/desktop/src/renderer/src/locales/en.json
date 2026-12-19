@@ -34,6 +34,12 @@
       "label": "View",
       "chat": "Chat",
       "markets": "Markets"
+    },
+    "language": {
+      "label": "Interface language",
+      "system": "System",
+      "en": "English",
+      "zh": "中文"
     }
   },
   "chat": {

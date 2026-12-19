@@ -97,7 +97,15 @@ describe('Markets view', () => {
       const names = (tag.match(/[\w-]+="[^"]*"/g) ?? []).map((attribute) => attribute.split('=')[0])
       expect(
         names.every((name) =>
-          ['class', 'type', 'colspan', 'aria-expanded', 'data-open'].includes(name!)
+          [
+            'class',
+            'type',
+            'colspan',
+            'aria-expanded',
+            'data-open',
+            'data-id',
+            'data-action'
+          ].includes(name!)
         )
       ).toBe(true)
     }

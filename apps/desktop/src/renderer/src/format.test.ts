@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { OrderBook } from '@whale/contracts'
 import { WhaleError } from './api'
+import i18next from './i18n'
 import {
   cents,
   clock,
@@ -114,6 +115,25 @@ describe('failureOf', () => {
     expect(failureOf(new WhaleError('not_found', 'no such conversation'))).toBe('gone')
     expect(failureOf(new WhaleError('internal', 'internal error'))).toBe('failed')
     expect(failureOf(new TypeError('boom'))).toBe('failed')
+  })
+})
+
+describe('in Chinese', () => {
+  afterEach(async () => {
+    await i18next.changeLanguage('en')
+  })
+
+  it('writes the date, the amounts and the sizes the Chinese way', async () => {
+    await i18next.changeLanguage('zh')
+    expect(day('2027-07-01T12:00:00Z')).toBe('2027年7月1日')
+    expect(usd(1234567)).toBe('US$123.5万')
+    expect(usd(25000000000)).toBe('US$250亿')
+    expect(shares(1058915)).toBe('105.9万')
+  })
+
+  it('keeps a price in cents, because that is how Polymarket shows it', async () => {
+    await i18next.changeLanguage('zh')
+    expect(cents(0.42)).toBe('42¢')
   })
 })
 

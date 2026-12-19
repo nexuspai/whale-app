@@ -43,6 +43,6 @@ The smoke run is the only check that exercises Electron itself. Keep it passing:
 
 TypeScript everywhere, strict. Single quotes, no semicolons, width 100 (`oxfmt` decides formatting; do not argue with it). Errors are wrapped with context. Interfaces are small and declared where they are used.
 
-Every user-visible string in the renderer goes through i18next: `translate('key')` from `useTranslation()` inside components, `t('key')` outside. Strings live in `apps/desktop/src/renderer/src/locales/en.json`; `i18n.test.ts` fails on missing, unused or misspelled keys. Never hardcode interface text.
+Every user-visible string in the renderer goes through i18next: `translate('key')` from `useTranslation()` inside components, `t('key')` outside. Strings live in `apps/desktop/src/renderer/src/locales/` (`en.json` is the source; every other language defines the same keys with the same placeholders); `i18n.test.ts` fails on missing, unused or misspelled keys, on a language that is missing a key, and on a string copied from English. Names and anything sent to Polymarket's search (`markets.preset.*`) stay the same in every language. Never hardcode interface text.
 
 `packages/contracts` must not depend on Electron or on `packages/core`.

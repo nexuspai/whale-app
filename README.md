@@ -41,7 +41,8 @@ WHALE_SMOKE_SHOTS=/tmp/shots corepack pnpm --filter @whale/desktop smoke   # sav
 M1 is a link-only MVP: it analyses Polymarket with your own Claude Code and opens a Polymarket page for you to trade on. It holds no keys and places no orders.
 
 - Packaging: `corepack pnpm --filter @whale/desktop package` builds an arm64 dmg and zip into `apps/desktop/dist`. Without Apple Developer ID credentials in the environment the build is ad-hoc signed and only meant for local testing.
-- Known limits: English only, macOS arm64 only, no price charts, no auto-update.
+- Languages: English and Simplified Chinese. The interface follows the language of macOS unless you choose one in the top bar.
+- Known limits: no Traditional Chinese yet, macOS arm64 only, no price charts, no auto-update.
 
 Whale is a tool, not investment advice. Prediction markets can lose your whole stake; you are responsible for your own trades and for following the rules of any platform you use.
 

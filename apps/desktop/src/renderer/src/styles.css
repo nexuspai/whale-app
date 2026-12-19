@@ -30,8 +30,21 @@
   --font-ui: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   --font-text: 'Newsreader Variable', 'Iowan Old Style', Charter, 'Times New Roman', serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Chinese is not among the bundled fonts: the system's own is used for its characters. */
+  --font-cjk:
+    'PingFang SC', 'Hiragino Sans GB', 'Heiti SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
   --measure: 46rem;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* In Chinese the Latin letters keep their typeface and the Chinese characters take the system's. */
+:lang(zh) {
+  --font-ui: 'IBM Plex Sans', var(--font-cjk);
+  --font-text: 'Newsreader Variable', var(--font-cjk);
+}
+
+:lang(zh) :is(.empty h1, .market-start h1) {
+  letter-spacing: 0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -343,6 +356,12 @@ button.primary:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+.config label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .config select {
   font: inherit;
   color: var(--ink);
@@ -364,7 +383,13 @@ button.primary:hover:not(:disabled) {
 /* The bar gives up, in this order: the label of the settings select, the tagline, and the
    text of the conversations button. */
 @container (max-width: 1200px) {
-  .config > span {
+  .config label > span {
+    display: none;
+  }
+}
+
+@container (max-width: 900px) {
+  .status .label {
     display: none;
   }
 }
