@@ -21,7 +21,8 @@ describe('createSettingsStore', () => {
     expect(createSettingsStore(filePath()).get()).toEqual({
       claudeConfig: 'harness',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
   })
 
@@ -32,19 +33,22 @@ describe('createSettingsStore', () => {
     expect(createSettingsStore(file).get()).toEqual({
       claudeConfig: 'isolated',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
     writeFileSync(file, '{not json')
     expect(createSettingsStore(file).get()).toEqual({
       claudeConfig: 'harness',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
     writeFileSync(file, JSON.stringify({ claudeConfig: 'isolated', extra: true }))
     expect(createSettingsStore(file).get()).toEqual({
       claudeConfig: 'harness',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
   })
 
@@ -54,18 +58,21 @@ describe('createSettingsStore', () => {
     expect(store.update({ claudeConfig: 'isolated' })).toEqual({
       claudeConfig: 'isolated',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
       claudeConfig: 'isolated',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
     expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(createSettingsStore(file).get()).toEqual({
       claudeConfig: 'isolated',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
   })
 
@@ -81,9 +88,15 @@ describe('createSettingsStore', () => {
     expect(store.update({ claudeConfig: 'isolated' })).toEqual({
       claudeConfig: 'isolated',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
-    expect(store.get()).toEqual({ claudeConfig: 'isolated', claudePath: null, language: 'system' })
+    expect(store.get()).toEqual({
+      claudeConfig: 'isolated',
+      claudePath: null,
+      language: 'system',
+      watchAddress: null
+    })
   })
 })
 
@@ -95,12 +108,14 @@ describe('settings patches', () => {
     expect(store.update({ claudeConfig: 'isolated' })).toEqual({
       claudeConfig: 'isolated',
       claudePath: '/opt/claude',
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
     expect(store.update({ claudePath: null })).toEqual({
       claudeConfig: 'isolated',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
   })
 
@@ -108,15 +123,17 @@ describe('settings patches', () => {
     const file = filePath()
     const store = createSettingsStore(file)
     store.update({ claudeConfig: 'isolated', claudePath: '/opt/claude' })
-    expect(store.update({ language: 'zh' })).toEqual({
+    expect(store.update({ language: 'zh', watchAddress: null })).toEqual({
       claudeConfig: 'isolated',
       claudePath: '/opt/claude',
-      language: 'zh'
+      language: 'zh',
+      watchAddress: null
     })
     expect(createSettingsStore(file).get()).toEqual({
       claudeConfig: 'isolated',
       claudePath: '/opt/claude',
-      language: 'zh'
+      language: 'zh',
+      watchAddress: null
     })
   })
 

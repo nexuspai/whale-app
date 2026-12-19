@@ -73,5 +73,44 @@ export const priceHistorySchema = z
   })
   .strict()
 export type PriceHistory = z.infer<typeof priceHistorySchema>
+
+/**
+ * A Polymarket wallet address: what positions are read by. Exactly `0x` and forty hexadecimal
+ * characters, kept in lower case. Whale only ever reads what such a wallet holds.
+ */
+export const walletAddressSchema = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]{40}$/, 'not a wallet address')
+  .transform((value) => value.toLowerCase())
+
+/** One thing a wallet holds: shares of one outcome of one market. Nothing here can move it. */
+export const positionSchema = z
+  .object({
+    conditionId: conditionIdSchema,
+    marketTitle: z.string().min(1),
+    outcome: z.string().min(1),
+    /** Shares held now. */
+    size: z.number().nonnegative(),
+    /** What was paid per share, or null when Polymarket reports none (a position that was not bought). */
+    avgPrice: z.number().min(0).max(1).nullable(),
+    currentPrice: z.number().min(0).max(1),
+    /** What the holding is worth now, in USDC. */
+    value: z.number(),
+    /** What was paid for it, in USDC. */
+    cost: z.number(),
+    /** How much it has gained or lost, in USDC, and as a share of what was paid (null when nothing was). */
+    pnl: z.number(),
+    percentPnl: z.number().nullable(),
+    /** The market has settled and the winnings can be paid out. */
+    redeemable: z.boolean()
+  })
+  .strict()
+
+/** What the wallet being watched holds. No wallet, nothing to list. */
+export const positionsSchema = z
+  .object({ address: walletAddressSchema.nullable(), positions: z.array(positionSchema) })
+  .strict()
+export type Position = z.infer<typeof positionSchema>
+export type Positions = z.infer<typeof positionsSchema>
 export type PriceSeries = z.infer<typeof priceSeriesSchema>
 export type PricePoint = z.infer<typeof pricePointSchema>

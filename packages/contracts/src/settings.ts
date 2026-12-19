@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { walletAddressSchema } from './market'
 
 /**
  * How a chat session relates to the user's own Claude Code configuration.
@@ -29,7 +30,9 @@ export const settingsSchema = z
     claudeConfig: claudeConfigSchema.default('harness'),
     /** Where Claude Code is, when it is not on the PATH. Null means "find it automatically". */
     claudePath: claudePathSchema.default(null),
-    language: languageSchema.default('system')
+    language: languageSchema.default('system'),
+    /** The Polymarket wallet whose positions the Positions view reads. Null: none is watched. */
+    watchAddress: walletAddressSchema.nullable().default(null)
   })
   .strict()
 export type Settings = z.infer<typeof settingsSchema>
@@ -39,7 +42,8 @@ export const settingsPatchSchema = z
   .object({
     claudeConfig: claudeConfigSchema.optional(),
     claudePath: claudePathSchema.optional(),
-    language: languageSchema.optional()
+    language: languageSchema.optional(),
+    watchAddress: walletAddressSchema.nullable().optional()
   })
   .strict()
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>
@@ -47,5 +51,6 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>
 export const DEFAULT_SETTINGS: Settings = {
   claudeConfig: 'harness',
   claudePath: null,
-  language: 'system'
+  language: 'system',
+  watchAddress: null
 }

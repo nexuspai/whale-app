@@ -38,7 +38,8 @@ function harness(markets: Record<string, FetchedMarket | null>) {
       return markets[id] ?? null
     },
     orderbook: async () => ({ conditionId: FIRST, outcomes: [] }),
-    history: async () => []
+    history: async () => [],
+    positions: async () => []
   }
   const service = new MarketService(source, new LinkRegistry())
   return { service, asked }
@@ -88,7 +89,8 @@ describe('MarketService cache', () => {
         return markets[id] ?? null
       },
       orderbook: async () => ({ conditionId: FIRST, outcomes: [] }),
-      history: async () => []
+      history: async () => [],
+      positions: async () => []
     }
     return {
       service: new MarketService(source, new LinkRegistry(), () => now),

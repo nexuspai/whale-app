@@ -1,9 +1,10 @@
-import type { OrderBook, PriceRange, PriceSeries } from '@whale/contracts'
+import type { OrderBook, Position, PriceRange, PriceSeries } from '@whale/contracts'
 import type { FetchedMarket, MarketDataSource } from '../types'
 import { CLOB_API, DATA_API, GAMMA_API, getJson, type FetchLike } from './http'
 import {
   parseMarketLookupResponse,
   parseOrderBook,
+  parsePositions,
   parsePriceHistory,
   parseSearchResponse
 } from './parse'
@@ -62,5 +63,17 @@ export class PolymarketClient implements MarketDataSource {
       name: market.summary.outcomes[index]?.name ?? `Outcome ${index + 1}`,
       points: parsePriceHistory(payload)
     }))
+  }
+
+  async positions(address: string): Promise<Position[]> {
+    // The first page, largest holding first. A wallet with more than a hundred positions
+    // shows its hundred largest.
+    const page = await getJson(
+      `${DATA_API}/v2/positions?user=${encodeURIComponent(address)}&limit=100`,
+      {
+        fetch: this.fetch
+      }
+    )
+    return parsePositions(page)
   }
 }

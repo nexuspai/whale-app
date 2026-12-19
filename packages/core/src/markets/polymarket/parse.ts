@@ -4,6 +4,7 @@ import {
   orderLevelSchema,
   type MarketSummary,
   type OrderBook,
+  type Position,
   type PricePoint
 } from '@whale/contracts'
 import { z } from 'zod'
@@ -263,4 +264,88 @@ export function parsePriceHistory(payload: unknown): PricePoint[] {
     kept.push(last)
   }
   return kept
+}
+
+// The data API's positions, captured from the live service on 2026-12-19. A row is a holding
+// in one outcome token, priced and enriched. Every field is optional on purpose: a row that
+// lacks something essential is left out rather than guessed at.
+const dataApiPositionSchema = z
+  .object({
+    condition_id: z.unknown(),
+    title: z.unknown(),
+    outcome: z.unknown(),
+    current_size: z.unknown(),
+    avg_price: z.unknown(),
+    entry_cost_usdc: z.unknown(),
+    current_price: z.unknown(),
+    current_value: z.unknown(),
+    total_pnl: z.unknown(),
+    percent_pnl: z.unknown(),
+    redeemable: z.unknown()
+  })
+  .passthrough()
+const dataApiPageSchema = z.object({ data: z.array(z.unknown()) }).passthrough()
+
+/** A price is a probability from 0 to 1; anything else is not one. */
+function price(value: unknown): number | null {
+  const number = finite(value)
+  return number !== null && number >= 0 && number <= 1 ? number : null
+}
+
+/**
+ * Turns a positions response into what the window may know: which market and outcome, how
+ * many shares, at what prices, what that is worth now and how it compares with what was paid.
+ * Nothing that could identify a token to move, and no picture and no link, comes through.
+ */
+export function parsePositions(payload: unknown): Position[] {
+  const parsed = dataApiPageSchema.safeParse(payload)
+  if (!parsed.success) {
+    return []
+  }
+  const positions: Position[] = []
+  for (const raw of parsed.data.data) {
+    const row = dataApiPositionSchema.safeParse(raw)
+    if (!row.success) {
+      continue
+    }
+    const data = row.data
+    const conditionId = conditionIdSchema.safeParse(data.condition_id)
+    const currentPrice = price(data.current_price)
+    const size = finite(data.current_size)
+    const value = finite(data.current_value)
+    const cost = finite(data.entry_cost_usdc)
+    const pnl = finite(data.total_pnl)
+    const percent = finite(data.percent_pnl)
+    const title = typeof data.title === 'string' ? data.title.trim() : ''
+    const outcome = typeof data.outcome === 'string' ? data.outcome.trim() : ''
+    if (
+      !conditionId.success ||
+      currentPrice === null ||
+      size === null ||
+      size < 0 ||
+      value === null ||
+      cost === null ||
+      pnl === null ||
+      title === '' ||
+      outcome === ''
+    ) {
+      continue
+    }
+    // A position that cost nothing has nothing to compare its gain with.
+    const bought = cost > 0 && data.avg_price !== null && price(data.avg_price) !== null
+    positions.push({
+      conditionId: conditionId.data,
+      marketTitle: title,
+      outcome,
+      size,
+      avgPrice: bought ? price(data.avg_price) : null,
+      currentPrice,
+      value,
+      cost,
+      pnl,
+      percentPnl: bought && percent !== null ? percent : null,
+      redeemable: data.redeemable === true
+    })
+  }
+  return positions
 }

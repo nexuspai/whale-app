@@ -334,6 +334,65 @@ describe('core over a real message channel', () => {
     ).rejects.toMatchObject({ code: 'forbidden' })
   })
 
+  it('reads the positions of the wallet being watched, and nothing until there is one', async () => {
+    const ADDRESS = `0x${'b'.repeat(40)}`
+    const asked: string[] = []
+    const answering = (async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.startsWith(`${DATA_API}/v2/positions?`)) {
+        asked.push(url)
+        return new Response(
+          readFileSync(
+            new URL('../test/fixtures/polymarket/positions.json', import.meta.url),
+            'utf8'
+          ),
+          { status: 200 }
+        )
+      }
+      return fetchWith(fixtures)(input)
+    }) as typeof globalThis.fetch
+    const peer = connect(createCore({ fetch: answering }))
+    // Nothing is being watched: nothing is asked of Polymarket.
+    expect(await peer.call('1', 'positions.list', {})).toEqual({ address: null, positions: [] })
+    expect(asked).toEqual([])
+
+    await peer.call('2', 'settings.update', { watchAddress: `0x${'B'.repeat(40)}` })
+    const found = (await peer.call('3', 'positions.list', {})) as {
+      address: string
+      positions: { conditionId: string; pnl: number }[]
+    }
+    expect(found.address).toBe(ADDRESS)
+    expect(found.positions.map((one) => one.conditionId)).toEqual([FIRST, `0x${'2'.repeat(64)}`])
+    // What the window learns about a holding: the market, the outcome and the numbers.
+    expect(Object.keys(found.positions[0]!).sort()).toEqual([
+      'avgPrice',
+      'conditionId',
+      'cost',
+      'currentPrice',
+      'marketTitle',
+      'outcome',
+      'percentPnl',
+      'pnl',
+      'redeemable',
+      'size',
+      'value'
+    ])
+    // Only the address was sent, to Polymarket's own host, as a plain read.
+    expect(asked).toEqual([`${DATA_API}/v2/positions?user=${ADDRESS}&limit=100`])
+    await expect(peer.call('4', 'positions.list', {}, 'main')).rejects.toMatchObject({
+      code: 'forbidden'
+    })
+  })
+
+  it('refuses to watch something that is not a wallet address', async () => {
+    const peer = connect(createCore())
+    for (const bad of ['', '0x123', 'nexuspai.polymarket.com', `0x${'z'.repeat(40)}`]) {
+      await expect(peer.call('1', 'settings.update', { watchAddress: bad })).rejects.toMatchObject({
+        code: 'invalid_params'
+      })
+    }
+  })
+
   it('reports a Polymarket outage as unavailable', async () => {
     const peer = connect(createCore({ fetch: fetchWith({}, true) }))
     await expect(peer.call('1', 'market.search', { query: 'NBA' })).rejects.toMatchObject({
@@ -360,7 +419,8 @@ describe('settings over a real message channel', () => {
     expect(await peer.call('1', 'settings.get')).toEqual({
       claudeConfig: 'harness',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
   })
 
@@ -372,18 +432,21 @@ describe('settings over a real message channel', () => {
       expect(await peer.call('1', 'settings.update', { claudeConfig: 'isolated' })).toEqual({
         claudeConfig: 'isolated',
         claudePath: null,
-        language: 'system'
+        language: 'system',
+        watchAddress: null
       })
       expect(await peer.call('2', 'settings.get')).toEqual({
         claudeConfig: 'isolated',
         claudePath: null,
-        language: 'system'
+        language: 'system',
+        watchAddress: null
       })
       const restarted = connect(createCore({ settingsFile: file }))
       expect(await restarted.call('3', 'settings.get')).toEqual({
         claudeConfig: 'isolated',
         claudePath: null,
-        language: 'system'
+        language: 'system',
+        watchAddress: null
       })
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -403,7 +466,8 @@ describe('settings over a real message channel', () => {
     expect(await peer.call('3', 'settings.get')).toEqual({
       claudeConfig: 'harness',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
   })
 

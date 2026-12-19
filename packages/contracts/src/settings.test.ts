@@ -6,7 +6,8 @@ describe('settings', () => {
     expect(settingsSchema.parse({ claudeConfig: 'isolated', claudePath: null })).toEqual({
       claudeConfig: 'isolated',
       claudePath: null,
-      language: 'system'
+      language: 'system',
+      watchAddress: null
     })
     expect(DEFAULT_SETTINGS.language).toBe('system')
   })

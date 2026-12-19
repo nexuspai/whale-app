@@ -262,6 +262,88 @@ describe('PolymarketClient.history', () => {
   })
 })
 
+describe('PolymarketClient.positions', () => {
+  const ADDRESS = `0x${'b'.repeat(40)}`
+
+  it('reads what a wallet holds, the largest first, from the data API', async () => {
+    const calls: string[] = []
+    const client = new PolymarketClient(
+      fakeFetch(
+        {
+          [`${DATA_API}/v2/positions?user=${ADDRESS}&limit=100`]: JSON.parse(fixture('positions'))
+        },
+        calls
+      )
+    )
+    const positions = await client.positions(ADDRESS)
+    expect(calls).toEqual([`GET ${DATA_API}/v2/positions?user=${ADDRESS}&limit=100`])
+    expect(positions).toEqual([
+      {
+        conditionId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+        marketTitle: 'Will the example market settle in time?',
+        outcome: 'Yes',
+        size: 120.5,
+        avgPrice: 0.4,
+        currentPrice: 0.55,
+        value: 66.28,
+        cost: 48.2,
+        pnl: 18.08,
+        percentPnl: 0.375,
+        redeemable: false
+      },
+      {
+        conditionId: '0x2222222222222222222222222222222222222222222222222222222222222222',
+        marketTitle: 'Will the other example market settle in time?',
+        outcome: 'No',
+        size: 30,
+        avgPrice: null,
+        currentPrice: 1,
+        value: 30,
+        cost: 0,
+        pnl: 30,
+        percentPnl: null,
+        redeemable: true
+      }
+    ])
+  })
+
+  it('drops a row that is not a position rather than showing a wrong number', async () => {
+    const body = {
+      data: [
+        { title: 'no condition id', outcome: 'Yes', current_size: 1 },
+        { conditionId: 'not-an-id', outcome: 'Yes', current_size: 1 },
+        {
+          conditionId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+          title: 'a price out of range',
+          outcome: 'Yes',
+          current_size: 1,
+          current_price: 3
+        },
+        'not an object'
+      ],
+      pagination: { limit: 100, offset: 0, has_more: false, next_cursor: null }
+    }
+    const client = new PolymarketClient(
+      fakeFetch({}, [], () => new Response(JSON.stringify(body), { status: 200 }))
+    )
+    expect(await client.positions(ADDRESS)).toEqual([])
+  })
+
+  it('gives nothing for a wallet that holds nothing', async () => {
+    const client = new PolymarketClient(
+      fakeFetch(
+        {},
+        [],
+        () =>
+          new Response('{"data":[],"pagination":{"has_more":false,"next_cursor":null}}', {
+            status: 200
+          })
+      )
+    )
+    expect(await client.positions(ADDRESS)).toEqual([])
+  })
+})
+
 describe('PolymarketClient failures', () => {
   const market = {
     summary: { conditionId: FIRST, outcomes: [{ name: 'Yes' }] },

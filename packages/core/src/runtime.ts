@@ -138,6 +138,14 @@ export function createCore(deps: CoreDeps = {}): Core {
         range: params.range,
         outcomes: await market.history(params.conditionId, params.range)
       })),
+    'positions.list': async () => {
+      const address = settings.get().watchAddress
+      return {
+        address,
+        // Nothing is asked of Polymarket until there is a wallet to ask about.
+        positions: address ? await fromPolymarket(() => market.positions(address)) : []
+      }
+    },
     'market.showLink': (params) =>
       fromPolymarket(async () => {
         const link = await market.link(params.conditionId)

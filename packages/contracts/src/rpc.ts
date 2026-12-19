@@ -11,6 +11,7 @@ import {
   conditionIdSchema,
   marketSummarySchema,
   orderBookSchema,
+  positionsSchema,
   priceHistorySchema,
   priceRangeSchema
 } from './market'
@@ -160,6 +161,9 @@ export const RPC_METHODS = {
     z.object({ conditionId: conditionIdSchema }).strict(),
     z.object({ link: linkCardSchema }).strict()
   ),
+  // What the wallet being watched holds. Reads the address from the settings; the window
+  // never passes one, so it cannot look at a wallet the reader did not choose to watch.
+  'positions.list': method(['ui'], z.object({}).strict(), positionsSchema),
   // The transcript to restore on start: the current conversation and its journal, in order.
   'session.current': method(['ui'], z.object({}).strict(), sessionRecordSchema),
   // Conversations. Starting or switching one is refused while a turn is running, because the
@@ -213,6 +217,7 @@ export const UI_RPC_METHODS = [
   'market.orderbook',
   'market.history',
   'market.showLink',
+  'positions.list',
   'session.current',
   'session.start',
   'session.list',

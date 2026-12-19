@@ -3,6 +3,7 @@ import {
   type MarketLink,
   type MarketSummary,
   type OrderBook,
+  type Position,
   type PriceRange,
   type PriceSeries
 } from '@whale/contracts'
@@ -40,6 +41,10 @@ export class MarketService {
 
   async orderbook(conditionId: string): Promise<OrderBook> {
     return this.source.orderbook(await this.market(conditionId))
+  }
+
+  async positions(address: string): Promise<Position[]> {
+    return this.source.positions(address)
   }
 
   async history(conditionId: string, range: PriceRange): Promise<PriceSeries[]> {
